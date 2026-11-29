@@ -15,6 +15,7 @@ All paths are absolute. Read the goal document first. Open the others when a tas
 | Symbolic execution and solc in the chain (option A; option B ruled out) | `~/code/git_puller/repos/armada-laconic/labbook/2026-11-11-symbolic-execution-and-solc.md` |
 | The concrete specification of the pool (strata 1-5, stratum 6 contents) | `~/code/git_puller/repos/armada-laconic/labbook/2026-11-11-concrete-specification-design.md` |
 | Programmatic compiler swap (other solc versions, Solar): compiler profiles, operator ruling 2026-11-11 | `~/code/git_puller/repos/armada-laconic/labbook/2026-11-11-programmatic-compiler-swap.md` |
+| Pantograph vintage & worker REPL ruling (operator ruling 2026-11-26, session `7374f164`) | `~/code/git_puller/repos/armada-laconic/labbook/2026-11-26-pantograph-vintage-and-worker-repl.md` |
 | The build plan (S-items and their status) | `~/code/git_puller/repos/armada-laconic/engineering/build-plan.md` |
 | The operating rules (models, limits, routing) | `~/code/git_puller/repos/armada-laconic/engineering/operating-rules.md` |
 | All decisions | `~/code/git_puller/repos/armada-laconic/labbook/` |
@@ -85,6 +86,12 @@ has not named a new owner); pane w4:p1 lean-mend; pane w6:p1 exophial, and stage
     address), and use `ArmadaLean.Address` for its external case and for `Participant.key` (go-nitro
     `INitroTypes.sol:14` `address[] participants`). The first Armada client that builds channels runs go-nitro's
     `FixedPart.Validate` check (risk R10).
+15. **Pantograph worker interaction layer (operator ruling 2026-11-26, `labbook/2026-11-26-pantograph-vintage-and-worker-repl.md`, session `7374f164`):**
+    Standardize Lean proof workers and step-search harnesses on offline-built Pantograph (`stanford-centaur/Pantograph` `dev` @ `6479c9bb8ce67e94b24ffba57f59633b3da9b344` for `leanprover/lean4:v4.35.0`), with zero fallback `leanprover-community/repl` and strict batch-only gate separation:
+    - `armada-laconic`: push local `main` commit `56e9e2a` and port `.scratch/repl-spike/{spike.py,scorer.py}` from `repl-v4350` to Pantograph.
+    - `armada-laconic-mono`: commit bootstrapped LKB and file `evm-*` Pantograph worker-packaging pebble (unblocked by `exo-a065`, `exo-9325`, `exo-1b12`; `README.md` `## Vintage` ruling merged at `f4a17b2e0`).
+    - `armada-lean`: resolve `oracle_entrypoints` gate separation (add dedicated read-only worker-environment check entrypoint outside `scripts/check.sh`) and file `aln-*` Pantograph worker-packaging pebble (`docs/pantograph-worker-env.md` merged at `8ff8d52`).
+    - `exophial`: pin Pantograph offline in `nix/pins.nix` and unify `lean-temper`/`lean-mend` onto Pantograph (Epic 2.8c).
 
 ## Pending (waits for someone else)
 

@@ -87,11 +87,11 @@ has not named a new owner); pane w4:p1 lean-mend; pane w6:p1 exophial, and stage
     `INitroTypes.sol:14` `address[] participants`). The first Armada client that builds channels runs go-nitro's
     `FixedPart.Validate` check (risk R10).
 15. **Pantograph worker interaction layer (operator ruling 2026-11-26, `labbook/2026-11-26-pantograph-vintage-and-worker-repl.md`, session `7374f164`):**
-    Standardize Lean proof workers and step-search harnesses on offline-built Pantograph (`stanford-centaur/Pantograph` `dev` @ `6479c9bb8ce67e94b24ffba57f59633b3da9b344` for `leanprover/lean4:v4.35.0`), with zero fallback `leanprover-community/repl` and strict batch-only gate separation:
-    - `armada-laconic`: push local `main` commit `56e9e2a` and port `.scratch/repl-spike/{spike.py,scorer.py}` from `repl-v4350` to Pantograph.
-    - `armada-laconic-mono`: commit bootstrapped LKB and file `evm-*` Pantograph worker-packaging pebble (unblocked by `exo-a065`, `exo-9325`, `exo-1b12`; `README.md` `## Vintage` ruling merged at `f4a17b2e0`).
-    - `armada-lean`: resolve `oracle_entrypoints` gate separation (add dedicated read-only worker-environment check entrypoint outside `scripts/check.sh`) and file `aln-*` Pantograph worker-packaging pebble (`docs/pantograph-worker-env.md` merged at `8ff8d52`).
-    - `exophial`: pin Pantograph offline in `nix/pins.nix` and unify `lean-temper`/`lean-mend` onto Pantograph (Epic 2.8c).
+    Standardize Lean proof workers and step-search harnesses on offline-built Pantograph (`stanford-centaur/Pantograph` `dev` @ `6479c9bb8ce67e94b24ffba57f59633b3da9b344` for `leanprover/lean4:v4.35.0`), with zero fallback `leanprover-community/repl` and structural batch-only gate separation:
+    - `exophial` (8 pebbles FILED on bus): declarative `flake_output` build-graph oracle (`exo-6032`, `exo-f7ba`, `exo-f3e`), single offline `packages.<system>.pantograph` export + `passthru.leanVersion` (`exo-888b`), structural gate-closure `disallowedReferences` (`exo-0ac`), structural `lib.assertPantographVintage` (`exo-90f`), `docs/ORACLES.md` (`exo-8d0`), and `Exophial.Invariants` (`exo-d2d`); plus kernel-verified trajectory collection (`exo-129`), kill-rate gate (`exo-9448`), and `TransferWitness` (`exo-08cd`).
+    - `armada-lean`: `docs/pantograph-worker-env.md` (`8ff8d52`), LKB (`4dadec0`), `local_5090` (`515f33e`) merged; file `aln-*` directly against `flake_output` consuming `exophial.packages.<system>.pantograph` once `exo-6032`/`exo-f7ba`/`exo-f3e` + `exo-888b` install (zero wrapper scripts).
+    - `armada-laconic-mono`: `README.md` `## Vintage` (`f4a17b2e0`), `local_5090` (`479b824f6`), and owned-packages LKB (`fdf7ab1a8`, 637 terms) merged; complete open `evm-3a9` (`gate.image: flake`), then file `evm-*` against `flake_output` consuming `exophial.packages.<system>.pantograph`.
+    - `armada-laconic`: port `.scratch/repl-spike/{spike.py,scorer.py}` from `repl-v4350` to Pantograph once `exo-888b` exports `packages.<system>.pantograph`.
 
 ## Pending (waits for someone else)
 

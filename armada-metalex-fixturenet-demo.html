@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>armada-metalex: fixturenet E2E demo — Armada × MetaLeX</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<main>
+<nav class="nav">
+  <a href="index.html">Overview</a>
+  <a href="architecture.html">Architecture</a>
+  <a href="build-plan.html">Build plan</a>
+  <a href="execution-platform.html">Execution platform</a>
+  <a href="yield-clearing.html">Yield &amp; clearing</a>
+  <a href="mobile-privacy.html">Mobile privacy</a>
+  <a href="glossary.html">Glossary</a>
+  <a href="laconic_ethereum_privacy_via_armada.html">Thesis</a>
+  <a href="builder-codes.html">Builder codes</a>
+  <a href="engineering/README.html">Engineering</a>
+</nav>
+
+<h1 id="armada-metalex-fixturenet-e2e-demo">armada-metalex: fixturenet E2E demo</h1>
+<h2 id="goal">Goal</h2>
+<p>The immediate goal of <code>armada-metalex</code> is a <strong>reproducible, live end-to-end demo of MetaLeX with
+Armada privacy running on the <code>armada-nitro</code> fixturenet</strong>: one local Ethereum L1 fixturenet
+(<code>laconic-so</code> real <code>geth</code> + <code>lighthouse</code> brought to target state by <code>armada-nitro</code>'s reconciler)
+deploying <code>PrivacyPool</code>, <code>GaslessShieldWrapper</code>, <code>ArmadaNitroAdjudicator</code>, <code>HubCustodian</code>, and
+MetaLeX's Ethereum contracts together, driven by <code>armada-client</code>'s standalone zero-Node Rust
+daemon (<code>crates/daemon</code>) and browser UI (<code>apps/web</code>).</p>
+<p>In line with <code>armada-client</code>'s engineering rules (<em>"Everything is proven on the fixturenet before
+Sepolia. Done = the e2e gate is green."</em>, <code>docs/SPEC.md</code> §4–5; <em>"Build the whole machine, shallow
+and running, before any part of it is deep."</em>, <code>docs/process.md</code>), this document isolates the
+minimum path to a live, clickable, gate-verified fixturenet demo — <strong>41 points</strong> (3 parallel
+waves) for <strong>Act 1</strong> (relayed zero-gas <code>cyberSign</code>) and <strong>59 points</strong> cumulative (4 parallel
+waves) for <strong>Act 1 + Act 2</strong> (full private-funding <code>cyberRAISE</code> deal + <code>gaslessShield</code> return to
+<code>0zk</code>).</p>
+<p>For the complete multi-product Ethereum L1 scope (MetaVesT, LeXscroW, RicardianTripler, BORG,
+LeXcheX, company formation, and mobile/institutional apps, 110 points total), see
+<a href="armada-metalex-plan.html"><code>armada-metalex-plan.html</code></a>.</p>
+<h2 id="1-what-the-live-demo-proves-before-vs-after">1. What the live demo proves (before vs. after)</h2>
+<p>Every action executes against real compiled Solidity contracts on real local Ethereum blocks
+produced by the <code>armada-nitro</code> fixturenet — zero mocked EVM calls, zero synthetic receipts.</p>
+<table>
+<thead>
+<tr>
+<th>What an observer inspects on fixturenet blocks</th>
+<th>MetaLeX today (user's main EOA <code>0xMain</code>)</th>
+<th>Act 1: relayed <code>cyberSign</code> (<code>0xClean_1</code>, 41 pts)</th>
+<th>Act 2: funded <code>cyberRAISE</code> + return (<code>0xClean_3</code>, 59 pts)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>On-chain party recorded by MetaLeX</td>
+<td><code>0xMain</code> (links wallet history, balances, ENS)</td>
+<td>Fresh <code>0xClean_1</code> derived per engagement</td>
+<td>Fresh <code>0xClean_3</code> derived per engagement</td>
+</tr>
+<tr>
+<td>Gas source</td>
+<td><code>0xMain</code> pays gas from personal ETH</td>
+<td>Relayer pays gas; <code>0xClean_1</code> holds <strong>0 ETH</strong></td>
+<td>Privately funded via <code>PrivacyPool</code> (or hub inventory)</td>
+</tr>
+<tr>
+<td>Backward trace of inbound funds</td>
+<td>Traces straight to user's personal wallet / CEX</td>
+<td><strong>None</strong> — zero inbound transfers to <code>0xClean_1</code></td>
+<td>Stops at <code>PrivacyPool</code> unshield (or <code>HubCustodian</code> / hub inventory)</td>
+</tr>
+<tr>
+<td>Forward trace of refunds / proceeds</td>
+<td>Returns to <code>0xMain</code> or known user wallet</td>
+<td>N/A (signature-only agreement)</td>
+<td>Terminates inside <code>PrivacyPool</code> (<code>gaslessShield</code> → <code>0zk</code> note)</td>
+</tr>
+<tr>
+<td>Link across two MetaLeX engagements</td>
+<td>Same <code>0xMain</code> appears on every agreement &amp; deal</td>
+<td><code>0xClean_1</code> and <code>0xClean_2</code> share zero on-chain history</td>
+<td><code>0xClean_3</code> shares zero history with <code>0xClean_1</code>, <code>0xClean_2</code>, or <code>0xMain</code></td>
+</tr>
+<tr>
+<td>Automated gate verdict</td>
+<td>—</td>
+<td><code>metalex-cybersign</code> green (0 ETH, valid registry state)</td>
+<td><code>metalex-cyberraise</code> green (provenance + <code>0zk</code> return verified)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="2-fixturenet-e2e-topology">2. Fixturenet E2E topology</h2>
+<p>All components run inside one self-contained local environment. <code>armada-client</code> builds no chain of
+its own: the <code>armada-nitro</code> fixturenet reconciler deploys both Armada and MetaLeX contracts and
+publishes one deployment manifest consumed by <code>armada-client</code> (<code>scripts/config-from-manifest.mjs</code>).</p>
+<pre><code class="language-mermaid">swimlane-beta TB
+  subgraph UI[&quot;Browser · armada-client apps/web&quot;]
+    u1[&quot;Act 1: New Engagement,&lt;br/&gt;Sign &amp; Relay cyberSign&quot;]
+    u2[&quot;Act 2: Shielded 0zk → Fund,&lt;br/&gt;submitEOI / Pay → gaslessShield&quot;]
+  end
+  subgraph DAE[&quot;Daemon · armada-client crates/daemon&quot;]
+    d1[&quot;crates/core-model (Lean 4.35)&lt;br/&gt;crates/armada-crypto (k256, HKDF)&quot;]
+    d2[&quot;SQLite WAL encrypted registry&lt;br/&gt;watcher.rs / rust-watcher&quot;]
+    d3[&quot;POST /relay &amp; /relay/metalex&lt;br/&gt;(--enable-relayer)&quot;]
+  end
+  subgraph FIX[&quot;armada-nitro fixturenet · geth + lighthouse&quot;]
+    f1[&quot;PrivacyPool &amp;&lt;br/&gt;GaslessShieldWrapper&quot;]
+    f2[&quot;ArmadaNitroAdjudicator &amp;&lt;br/&gt;HubCustodian (optional M7)&quot;]
+    f3[&quot;MetaLeX suite (M8):&lt;br/&gt;CyberAgreementRegistry,&lt;br/&gt;RoundManager, DealManager&quot;]
+  end
+  subgraph EOA[&quot;Clean EVM addresses&quot;]
+    e1[&quot;0xClean_1 (0 ETH)&lt;br/&gt;0xClean_3 (pool-funded)&quot;]
+  end
+  subgraph GATE[&quot;Fixturenet E2E gates&quot;]
+    g1[&quot;metalex-cybersign &amp;&lt;br/&gt;metalex-cyberraise&lt;br/&gt;(provenance assertions)&quot;]
+  end
+  u1 --&gt;|HTTP JSON| d1
+  u2 --&gt;|HTTP JSON| d1
+  d1 --&gt; d2
+  d1 --&gt;|signatures / proofs| d3
+  d3 --&gt;|signContractFor| f3
+  d3 --&gt;|transact unshield| f1
+  f1 --&gt;|USDC + gas| e1
+  f2 -.-&gt;|&quot;hub inventory payout (M7)&quot;| e1
+  e1 --&gt;|submitEOI / signDealAndPay| f3
+  f3 --&gt;|refund / proceeds| e1
+  e1 --&gt;|&quot;permit + ShieldIntent via /relay&quot;| f1
+  f1 --&gt;|receipts &amp; logs| g1
+  f3 --&gt;|receipts &amp; logs| g1
+</code></pre>
+<h2 id="3-live-demo-script-two-acts-on-one-fixturenet">3. Live demo script (two acts on one fixturenet)</h2>
+<h3 id="environment-bringup">Environment bringup</h3>
+<ol>
+<li>Start the <code>armada-nitro</code> fixturenet with the MetaLeX deploy module (<code>M8</code>): <code>geth</code> + <code>lighthouse</code>
+   boot, the reconciler deploys Circle USDC, Aave/StataToken, <code>PrivacyPool</code>, <code>GaslessShieldWrapper</code>,
+   <code>ArmadaNitroAdjudicator</code>, <code>HubCustodian</code>, and MetaLeX's <code>CyberAgreementRegistry</code>,
+   <code>RoundManager</code>, and <code>DealManager</code>, and writes the fixturenet deployment manifest.</li>
+<li>Generate <code>armada-client</code>'s runtime config directly from that manifest via
+   <code>node scripts/config-from-manifest.mjs</code>.</li>
+<li>Launch the standalone zero-Node daemon (<code>./target/debug/armada-daemon --enable-relayer
+   --evm-rpc-url &lt;fixturenet-rpc&gt; --db ./data/armada.sqlite3</code>) and open <code>apps/web</code>.</li>
+</ol>
+<h3 id="act-1-zero-gas-private-cybersign-41-points-m1m5-m8">Act 1 — Zero-gas private <code>cyberSign</code> (41 points: <code>M1</code>–<code>M5</code>, <code>M8</code>)</h3>
+<ol>
+<li>In <code>apps/web</code>, click <strong>New MetaLeX Engagement</strong>. <code>crates/armada-crypto</code> derives <code>0xClean_1</code>
+   via <code>HKDF-SHA256(ikm = rootSecret, salt = "armada-metalex", info = "engagement/0")</code> inside a
+   <code>Zeroizing</code> buffer (zero raw keys on the JS heap, <code>AC-013</code>) and persists the encrypted index in
+   SQLite WAL (<code>crates/daemon/src/store.rs</code>).</li>
+<li>Select a standalone agreement deployed on fixturenet <code>CyberAgreementRegistry</code>; <code>crates/daemon</code>
+   reads <code>agreements(contractId)</code> and confirms <code>finalizer == address(0)</code>.</li>
+<li>Click <strong>Sign &amp; Relay</strong>. <code>crates/armada-crypto</code> builds and signs EIP-712 <code>SignatureData</code>
+   (verified against the deployed registry's <code>DOMAIN_SEPARATOR()</code> and <code>SIGNATUREDATA_TYPEHASH()</code>)
+   and submits it to <code>POST /relay/metalex</code>.</li>
+<li>The relayer broadcasts <code>signContractFor(0xClean_1, ...)</code> to the fixturenet.</li>
+<li><strong>Audience verification on live fixturenet state:</strong>
+   - <code>CyberAgreementRegistry</code> records <code>0xClean_1</code> as a valid signatory on-chain.
+   - <code>msg.sender</code> is the relayer; <code>eth_getBalance(0xClean_1) == 0</code> and inbound transfer count is <code>0</code>.
+   - Click <strong>New MetaLeX Engagement</strong> a second time and sign another agreement → <code>0xClean_2</code> signs
+     with <code>0 ETH</code> and zero on-chain relationship to <code>0xClean_1</code>.</li>
+</ol>
+<h3 id="act-2-funded-cyberraise-deal-private-return-59-points-cumulative-m6-m9">Act 2 — Funded <code>cyberRAISE</code> deal + private return (59 points cumulative: <code>+M6</code>, <code>+M9</code>)</h3>
+<ol>
+<li>Start in <code>apps/web</code> with shielded USDC in the user's <code>0zk</code> balance on the fixturenet
+   <code>PrivacyPool</code> (using <code>armada-client</code>'s existing shield loop).</li>
+<li>Click <strong>New Deal Engagement</strong> → derives fresh <code>0xClean_3</code> (structurally disjoint from
+   <code>0xClean_1</code>, <code>0xClean_2</code>, and <code>0xMain</code> via closed Lean <code>EngagementKind</code> types).</li>
+<li>Click <strong>Fund Clean Address</strong> → <code>M6</code> generates a live unshield proof and relays
+   <code>PrivacyPool.transact</code> to deliver a rounded USDC + gas allocation to <code>0xClean_3</code>. (When
+   optional <code>M7</code> is also landed, the user can toggle <strong>Fund via Nitro Hub</strong> to demonstrate a
+   <code>HubCustodian</code> standing-inventory payout backed by an off-chain Nitro channel update settled
+   later via <code>AllocationType.SHIELD = 3</code>.)</li>
+<li>Click <strong>Sign &amp; Submit EOI / Pay Deal</strong> → <code>0xClean_3</code> signs the deal's <code>CyberAgreementRegistry</code>
+   payload (whose finalizer is <code>RoundManager</code> / <code>DealManager</code>) and submits <code>submitEOI</code> /
+   <code>signDealAndPay</code> directly to the fixturenet MetaLeX contract.</li>
+<li>Trigger an expired-EOI refund (<code>recallEOI</code>) or proceeds payout to <code>0xClean_3</code>, then click
+   <strong>Return to Shielded Pool</strong> → <code>0xClean_3</code> signs an EIP-2612 permit + <code>ArmadaGaslessShield</code> v1
+   <code>ShieldIntent</code>, and the relayer submits <code>gaslessShield</code> (<code>0x6e53fbcb</code>) back into the user's
+   <code>0zk</code> note.</li>
+<li><strong>Audience verification on live fixturenet state + gate:</strong>
+   - Backward trace from <code>0xClean_3</code> stops at <code>PrivacyPool</code> (or standing hub inventory) — never
+     reaching <code>0xMain</code> or <code>0xClean_1</code>.
+   - Forward trace from <code>0xClean_3</code> terminates inside <code>PrivacyPool</code> (<code>gaslessShield</code>) — never
+     connecting to any other EOA.
+   - Restart <code>armada-daemon</code> and confirm the encrypted engagement registry in SQLite WAL survives
+     restart (<code>AC-007</code>) and exports/restores via AES-256-GCM <code>BackupBlob</code> (<code>AC-019</code>, <code>AC-020</code>).</li>
+</ol>
+<h2 id="4-built-baseline-vs-exact-demo-slice">4. Built baseline vs. exact demo slice</h2>
+<p>This fixturenet demo reuses <code>armada-client</code> (<code>integrated</code> @ <code>ee5cd57</code>, 29/29 closed pebbles,
+<code>AC-000</code>–<code>AC-031</code>) and <code>armada-nitro</code> (<code>integrated</code> @ <code>4265b3c6</code>) directly:</p>
+<ul>
+<li><strong>Already built and verified:</strong> Lean 4.35.0 spec + deterministic <code>Lean -&gt; Rust</code> emitter
+  (<code>scripts/emit_core_model.py --check</code>, <code>crates/core-model</code>, 100+ conformance traces);
+  <code>crates/armada-crypto</code> (<code>#![forbid(unsafe_code)]</code>, <code>hkdf_extract_sha256</code>/<code>hkdf_expand_sha256</code>,
+  <code>k256</code>, <code>alloy-primitives</code>, <code>BackupBlob</code> AES-256-GCM, live <code>anvil</code>-verified <code>HubCustodian</code>
+  FROST/EIP-1271 per <code>AC-031</code>); <code>crates/daemon</code> (SQLite WAL + <code>ON DELETE CASCADE</code>, <code>watcher.rs</code>
+  <code>block_progress</code>, 9-step <code>relay.rs</code> skeleton disabled by default per <code>AC-009</code>, live JSON-RPC
+  transport in <code>hub_custodian_rpc.rs</code>, zero-Node Linux packager); <code>apps/web</code> zero-Node ESM shell;
+  <code>armada-nitro</code> fixturenet reconciler (<code>PrivacyPool</code>, <code>ArmadaNitroAdjudicator</code>, <code>HubCustodian</code>).</li>
+<li><strong>Remaining slice specifically for the fixturenet E2E demo:</strong> <code>M1</code>–<code>M6</code>, <code>M8</code>, <code>M9</code> (plus
+  optional <code>M7</code> for the Nitro hub-inventory funding toggle).</li>
+</ul>
+<h3 id="correctness-by-construction-design-check">Correctness-by-construction design check</h3>
+<ol>
+<li><strong>Illegal states made impossible by construction:</strong>
+   - <em>Cross-engagement linkage, persona mixing, and key-space collisions</em> are ruled out by closed
+     Lean ADTs (<code>EngagementKind.ephemeral</code> vs. <code>EngagementKind.durable PersonaKind</code>, monotonic
+     index) emitted to <code>crates/core-model</code> (<code>--check</code>) and domain-separated HKDF-SHA-256 inside
+     <code>crates/armada-crypto</code> (<code>Zeroizing</code>, zero JS-heap raw keys per <code>AC-013</code>).
+   - <em>Unprovenanced funding or leaking returns</em> are ruled out by typed <code>crates/core-model</code>
+     transitions, <code>SpendPolicy</code> checks (<code>AC-023</code>), and mandatory on-chain provenance assertions in
+     both fixturenet E2E gates.
+   - <em>Fixturenet-to-implementation drift</em> is ruled out by deriving all addresses from the
+     <code>armada-nitro</code> fixturenet deployment manifest (<code>scripts/config-from-manifest.mjs</code>) and
+     running every gate against real deployed bytecode on real local blocks.</li>
+<li><strong>Eliminated duplication and synthetic shortcuts:</strong>
+   - Zero separate TypeScript repo, zero duplicate crypto/storage/relayer core, and zero mocked
+     EVM/relayer stand-ins: <code>M4</code> replaces the local stand-ins in <code>crates/daemon/src/relay.rs</code>
+     steps 7 &amp; 9 with real JSON-RPC submission, and <code>M6</code> replaces the skeleton <code>DefaultPort</code> in
+     <code>packages/wallet/src/wallet.ts</code> with live unshield + <code>gaslessShield</code> execution.</li>
+</ol>
+<h2 id="5-execution-waves-critical-path">5. Execution waves &amp; critical path</h2>
+<p>Chunk IDs and sizes match <a href="armada-metalex-plan.html"><code>armada-metalex-plan.html</code></a> §10 exactly
+(<code>&lt;= 12</code> points per <code>exophial</code> worker; <strong>1 point = 10,000 tokens</strong> of peak linear context).</p>
+<table>
+<thead>
+<tr>
+<th>Wave</th>
+<th>Chunk</th>
+<th>Scope</th>
+<th>Depends on</th>
+<th style="text-align: right;">Points</th>
+<th>Demo milestone unlocked</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>M1</strong></td>
+<td>Invariants (<code>AC-036+</code>), Lean engagement/persona spec (<code>lean/ArmadaClient/Spec/MetaLeX.lean</code>), <code>crates/core-model</code> emission (<code>--check</code>), MetaLeX manifest/address config</td>
+<td>—</td>
+<td style="text-align: right;">5</td>
+<td>Formal core &amp; manifest schema ready</td>
+</tr>
+<tr>
+<td>2 <em>(parallel)</em></td>
+<td><strong>M2</strong></td>
+<td>Engagement-key HKDF derivation &amp; <code>k256</code> signer (<code>crates/armada-crypto</code>) + encrypted SQLite engagement table (<code>crates/daemon/src/store.rs</code>, <code>BackupBlob</code> parity)</td>
+<td>M1</td>
+<td style="text-align: right;">6</td>
+<td>Clean-address derivation &amp; persistence</td>
+</tr>
+<tr>
+<td>2 <em>(parallel)</em></td>
+<td><strong>M3</strong></td>
+<td>MetaLeX EIP-712 / raw-digest / <code>SafeTx</code> / permit / <code>ShieldIntent</code> builders (<code>crates/armada-crypto</code>) with <code>cast</code>-verified digest vectors</td>
+<td>M1</td>
+<td style="text-align: right;">6</td>
+<td>Ground-truth signing payloads</td>
+</tr>
+<tr>
+<td>2 <em>(parallel)</em></td>
+<td><strong>M4</strong></td>
+<td>Live JSON-RPC gas estimation &amp; submission in <code>crates/daemon/src/relay.rs</code>, <code>gaslessShield</code> (<code>0x6e53fbcb</code>), and <code>/relay/metalex</code> selector allow-list (<code>crates/daemon</code> + <code>armada-relayer</code>)</td>
+<td>M1</td>
+<td style="text-align: right;">7</td>
+<td>Live MetaLeX &amp; gasless relay</td>
+</tr>
+<tr>
+<td>2 <em>(parallel)</em></td>
+<td><strong>M8</strong></td>
+<td>MetaLeX deploy module in <code>armada-nitro</code> fixturenet stack (<code>stack/</code>, <code>env/reconciler</code>) writing deployed MetaLeX addresses into the fixturenet manifest</td>
+<td>M1</td>
+<td style="text-align: right;">9</td>
+<td>Live fixturenet with MetaLeX + Armada</td>
+</tr>
+<tr>
+<td>3 <em>(parallel)</em></td>
+<td><strong>M5</strong></td>
+<td><strong>Act 1 end to end:</strong> <code>cyberSign</code> daemon routes, Hermes-safe <code>packages/contracts</code> encoders, clickable <code>apps/web</code> Act 1 panel, and <code>metalex-cybersign</code> fixturenet gate</td>
+<td>M2, M3, M4, M8</td>
+<td style="text-align: right;">8</td>
+<td><strong>Act 1 fixturenet E2E demo live (41 pts)</strong></td>
+</tr>
+<tr>
+<td>3 <em>(parallel)</em></td>
+<td><strong>M6</strong></td>
+<td>Live <code>PrivacyPool</code> unshield funding &amp; <code>gaslessShield</code> return wired into <code>armada-client</code> wallet/daemon routes, with privacy provenance assertion</td>
+<td>M2, M4</td>
+<td style="text-align: right;">8</td>
+<td>Live private funding &amp; return path</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>M9</strong></td>
+<td><strong>Act 2 end to end:</strong> <code>cyberRAISE</code> client (<code>submitEOI</code>, <code>signDealAndPay</code>, <code>recallEOI</code>, officer actions), clickable <code>apps/web</code> Act 2 panel, and <code>metalex-cyberraise</code> fixturenet gate</td>
+<td>M3, M6, M8</td>
+<td style="text-align: right;">10</td>
+<td><strong>Act 1 + Act 2 fixturenet E2E demo live (59 pts)</strong></td>
+</tr>
+<tr>
+<td>4b <em>(optional, parallel)</em></td>
+<td><strong>M7</strong></td>
+<td><code>armada-nitro</code> hub-inventory funding via off-chain channel updates + <code>HubCustodian</code> payout &amp; <code>SHIELD = 3</code> settlement toggle in <code>apps/web</code></td>
+<td>M6</td>
+<td style="text-align: right;">6</td>
+<td><strong>Adds Nitro hub-inventory route (65 pts)</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Act 1 fixturenet E2E demo (<code>M1</code>–<code>M5</code>, <code>M8</code>):</strong> <strong>41 points</strong> across 3 sequential waves
+  (critical path <code>M1</code> → <code>M8</code> → <code>M5</code> = 22 critical-path points).</li>
+<li><strong>Act 1 + Act 2 fixturenet E2E demo (<code>M1</code>–<code>M6</code>, <code>M8</code>, <code>M9</code>):</strong> <strong>59 points</strong> across 4
+  sequential waves (critical path <code>M1</code> → <code>M4</code> → <code>M6</code> → <code>M9</code> = 30 critical-path points).</li>
+<li><strong>With optional Nitro hub-inventory toggle (<code>+M7</code>):</strong> <strong>65 points</strong> (runs in parallel with <code>M9</code>,
+  adding zero wall-clock waves).</li>
+</ul>
+<h2 id="6-automated-acceptance-criteria-done">6. Automated acceptance criteria ("done")</h2>
+<p>The fixturenet E2E demo is done only when every gate below runs against the live <code>armada-nitro</code>
+fixturenet and exits green with flat JSON verdicts (zero skips, zero mocks):</p>
+<ol>
+<li><strong>Formal &amp; emitter gate (<code>node scripts/test.mjs --verify-core-model</code>):</strong> Lean 4.35.0 zero
+   <code>sorry</code>, <code>scripts/emit_core_model.py --check</code> zero drift, 100+ Lean-vs-Rust differential traces.</li>
+<li><strong>Crypto &amp; vector suite (<code>cargo test</code>):</strong> HKDF engagement derivation vectors (disjoint from
+   <code>0zk</code> and <code>derive_wallet_id</code>), <code>cast</code>-verified <code>CyberAgreementRegistry</code> / <code>ShieldIntent</code> /
+   EIP-2612 digest vectors, and fail-closed <code>SpendPolicy</code> negative tests.</li>
+<li><strong>Act 1 gate (<code>metalex-cybersign</code> on fixturenet):</strong> deploys and drives <code>armada-daemon</code> +
+   <code>apps/web</code> against live fixturenet <code>CyberAgreementRegistry</code>, asserting valid on-chain signature
+   for <code>0xClean_1</code>, relayer as <code>msg.sender</code>, <code>eth_getBalance(0xClean_1) == 0</code>, zero inbound
+   transfers, and distinct unlinkable <code>0xClean_2</code> on a second agreement.</li>
+<li><strong>Act 2 gate (<code>metalex-cyberraise</code> on fixturenet):</strong> runs <code>shield → unshield fund 0xClean_3 →
+   submitEOI / signDealAndPay → recallEOI / proceeds → gaslessShield return to 0zk</code>, asserting
+   from fixturenet block logs that every inbound transfer to <code>0xClean_3</code> came strictly from
+   <code>PrivacyPool</code>, the relayer, or hub inventory (<code>HubCustodian</code>), and every outbound return landed
+   in the user's <code>0zk</code> commitment.</li>
+<li><strong>Daemon &amp; web invariants:</strong> <code>AC-009</code> relayer disabled unless <code>--enable-relayer</code> is passed,
+   zero <code>node:*</code> imports in <code>apps/web</code>, and SQLite WAL encrypted engagement persistence verified
+   across a live <code>armada-daemon</code> restart and <code>BackupBlob</code> export/restore round-trip.</li>
+</ol>
+<p>Once these fixturenet gates are green, moving the identical demo to <strong>Ethereum Sepolia</strong> is a
+manifest swap (<code>scripts/config-from-manifest.mjs</code>), and the remaining MetaLeX product clients
+(<code>M10</code>–<code>M16</code> in <a href="armada-metalex-plan.html"><code>armada-metalex-plan.html</code></a>) fan out independently.</p>
+
+<hr/>
+<p class="small">Generated from <code>armada-metalex-fixturenet-demo.md</code> by <code>tools/render.sh</code> — do not hand-edit. Internal Google Docs require Laconic/Vulcanize access.</p>
+
+</main>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+for (const code of document.querySelectorAll("code.language-mermaid")) {
+  const div = document.createElement("div");
+  div.className = "mermaid";
+  div.textContent = code.textContent;
+  (code.closest("pre") || code).replaceWith(div);
+}
+mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "loose" });
+mermaid.run();
+</script>
+
+</body>
+</html>

@@ -40,6 +40,13 @@ Armada builds the crypto core; Laconic provides the substrate around it and the 
 - **[governance-audit-comparison.html](./governance-audit-comparison.html)** — *Governance
   audits compared.* The threat model, the coverage, and the method of the Armada external
   audit and the Laconic audit. It gives no details of open findings.
+- **[armada-metalex-plan.html](./armada-metalex-plan.html)** — *armada-metalex: plan.*
+  Ethereum L1 MetaLeX integration built on `armada-client`'s Lean/Rust single core, clean
+  per-engagement EVM addresses, and private funding/return via `PrivacyPool` and `armada-nitro`.
+- **[armada-metalex-fixturenet-demo.html](./armada-metalex-fixturenet-demo.html)** —
+  *armada-metalex: fixturenet E2E demo.* Focused specification for the live two-act `armada-nitro`
+  fixturenet demo (zero-gas `cyberSign` + funded `cyberRAISE` with `gaslessShield` return) and
+  its automated privacy provenance gates.
 
 ## Code
 

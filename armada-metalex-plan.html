@@ -22,27 +22,64 @@
 </nav>
 
 <h1 id="armada-metalex-plan">armada-metalex: plan</h1>
+<blockquote>
+<p><strong>Immediate deliverable — <a href="armada-metalex-fixturenet-demo.html">Fixturenet E2E demo (<code>armada-metalex-fixturenet-demo.html</code>)</a>:</strong>
+Live, clickable two-act MetaLeX privacy demo running on the <code>armada-nitro</code> fixturenet (<code>Act 1</code>
+zero-gas <code>cyberSign</code> in 41 points; <code>Act 1 + Act 2</code> funded <code>cyberRAISE</code> + <code>gaslessShield</code> return
+in 59 points cumulative).</p>
+</blockquote>
 <h2 id="executive-summary">Executive summary</h2>
-<p><code>armada-metalex</code> is a new Armada repository that lets an Armada user take part in MetaLeX's
-on-chain legal and capital products (agreements, fundraising rounds, grants, escrows, BORG
-membership, company formation) without exposing their identity or the rest of their on-chain
-activity. MetaLeX is a client of this work and will cooperate on deployment and testing.</p>
-<p>The user acts in MetaLeX through a <strong>clean EVM address</strong>: a fresh secp256k1 key derived on the
-user's device from their Armada root secret, one per engagement, recoverable from their mnemonic.
-That address, not an Armada hub, is the party MetaLeX records, so the user holds their
-agreements, allocations and grants directly. Value reaches the address only from Armada's
-shielded pool (an unshield from the user's 0zk address) or from an armada-nitro hub's inventory
-(a channel payout), and value leaving it is shielded back to the user's 0zk address. The address
-therefore carries the engagement and nothing else: no link to the user's wallet, their other
-engagements or their shielded balance.</p>
-<p>Where MetaLeX verifies a signature instead of the transaction sender, our relayer submits the
-user's signature and the clean address never needs gas. Where MetaLeX requires the sender to
-act, the address is funded with gas and the needed asset through the same private routes.</p>
-<p>Scope is Ethereum L1. The work is about <strong>124 points</strong> in 17 chunks. A relayed agreement
-signature works end to end after about <strong>31 points</strong>, and the first engagement with funding and
-a return path after about <strong>53</strong>.</p>
+<p><code>armada-metalex</code> adds Ethereum L1 MetaLeX support directly to <strong><code>armada-client</code></strong> so an Armada
+user can take part in MetaLeX's on-chain legal and capital products (agreements, fundraising
+rounds, grants, escrows, BORG membership, company formation) without exposing their identity or
+the rest of their on-chain activity. MetaLeX is a client of this work and will cooperate on
+deployment and testing.</p>
+<p>The user acts in MetaLeX through a <strong>clean EVM address</strong>: a fresh secp256k1 key derived inside
+<code>armada-client</code>'s native <code>#![forbid(unsafe_code)]</code> Rust crypto core (<code>crates/armada-crypto</code>) from
+the user's Armada root secret, one per engagement, recoverable from their mnemonic or encrypted
+AES-256-GCM backup. That address — never an Armada hub — is the party MetaLeX records, so the
+user holds their agreements, allocations, and grants directly. Value reaches the address only from
+Armada's shielded pool (an unshield from the user's <code>0zk</code> address) or from an <code>armada-nitro</code> hub's
+standing inventory (a <code>HubCustodian</code> payout settled off-chain against a Nitro channel), and value
+leaving it is shielded back to the user's <code>0zk</code> address. The address therefore carries the
+engagement and nothing else: no link to the user's wallet, their other engagements, or their
+shielded balance.</p>
+<p>Where MetaLeX verifies a signature instead of the transaction sender, the relayer submits the
+user's signature and the clean address never needs gas. Where MetaLeX requires the sender to act,
+the address is funded with gas and the needed asset through the same private routes.</p>
+<p>This revision replaces the October 2026 greenfield TypeScript-repository plan with a single-core
+architecture built on what is already shipped in <code>armada-client</code> (<code>integrated</code> @ <code>ee5cd57</code>, 29/29
+closed pebbles, <code>AC-000</code>–<code>AC-031</code>): the Lean 4.35.0 formal core (<code>lean/</code> → <code>crates/core-model</code>),
+the audited Rust cryptography workspace (<code>crates/armada-crypto</code> + <code>packages/rust-core</code>), the
+standalone zero-Node Linux daemon (<code>crates/daemon</code> over SQLite WAL + <code>ON DELETE CASCADE</code>), the
+zero-Node browser client (<code>apps/web</code>), and the Expo 54 / React Native 0.81 (Hermes) consumer and
+institutional MPC mobile apps (<code>apps/consumer</code>, <code>apps/institutional</code>). Durable MetaLeX personas
+(LeXcheX, BORG, founder identities) can additionally use <code>armada-client</code>'s hardware enclave
+(<code>packages/enclave-module</code>) and institutional MPC / <code>SpendPolicy</code> / GrapheneOS Titan M2
+attestation boundary.</p>
+<p>Following <code>armada-client</code>'s founding rule (<em>shallow and running end to end first</em>,
+<code>docs/process.md</code>), a thin clickable browser UI slice in <code>apps/web</code> is pulled directly into the
+first two milestones so MetaLeX privacy gains are demonstrable live as early as possible:</p>
+<ul>
+<li><strong>Demo 1 — Zero-gas private <code>cyberSign</code> in <code>apps/web</code> (32 points, <code>M1</code>–<code>M5</code>):</strong> derive a clean
+  address <code>0xClean_1</code>, sign a real <code>CyberAgreementRegistry</code> agreement, relay <code>signContractFor</code>,
+  and verify on a block explorer that <code>0xClean_1</code> holds <strong>0 ETH, 0 inbound transfers, and zero
+  on-chain link</strong> to the user's wallet or any other agreement. Requires zero shielded-pool proving.</li>
+<li><strong>Demo 2 — Funded <code>cyberRAISE</code> deal + private return in <code>apps/web</code> (51 points, <code>M1</code>–<code>M4</code>, <code>M6</code>,
+  <code>M8</code>, <code>M9</code>; 59 points cumulative with Demo 1):</strong> start from a shielded <code>0zk</code> USDC balance,
+  derive an unlinkable <code>0xClean_2</code>, fund it privately from <code>PrivacyPool</code>, execute <code>submitEOI</code> /
+  <code>signDealAndPay</code>, and shield proceeds/refunds back to <code>0zk</code> via <code>gaslessShield</code> — stopping both
+  backward and forward Etherscan traces at the shielded pool.</li>
+</ul>
+<p>Scope is Ethereum L1. Total remaining work for the full product suite is <strong>110 points</strong> across 16
+exophial chunks (down from 124 points in the October 2026 greenfield plan, while adding formal
+Lean proofs, native Rust cryptography, and desktop/browser/mobile coverage). For the dedicated,
+self-contained <strong>fixturenet E2E demo</strong> specification (41 points for Act 1 on the <code>armada-nitro</code>
+fixturenet; 59 points cumulative for Act 1 + Act 2), see
+<a href="armada-metalex-fixturenet-demo.html"><code>armada-metalex-fixturenet-demo.html</code></a>.</p>
 <h2 id="1-scope">1. Scope</h2>
-<p><strong>In scope</strong>, all on Ethereum mainnet, tested on Ethereum Sepolia and on our E12 fixturenet:</p>
+<p><strong>In scope</strong>, all on Ethereum mainnet, tested on Ethereum Sepolia, <code>anvil</code>, and the <code>armada-nitro</code>
+fixturenet:</p>
 <ul>
 <li>MetaLeX's shared suite at its Ethereum deployment (<code>docs/reference/deployments.md:17-30</code>):
   <code>CyberAgreementRegistry</code> (cyberSign), the cyberRAISE round and deal managers, secondary trading,
@@ -50,58 +87,275 @@ a return path after about <strong>53</strong>.</p>
 <li>The Ethereum-only <code>ParentCoFactory</code> (<code>deployments.md:40</code>) and company formation, which is paid
   in USDC on Ethereum mainnet (<code>docs/webapp/formation.md:35,240</code>).</li>
 <li>Products that users deploy themselves, deployed on Ethereum: MetaVesT, LeXscroW,
-  RicardianTripler and BORG.</li>
+  RicardianTripler, and BORG.</li>
 </ul>
 <p><strong>Out of scope:</strong> every MetaLeX element that runs on another chain. That covers ACE and the
-PumpCorp stack (Base only), Solana-bridged tokens, and the shared suite's Base, Arbitrum and
+PumpCorp stack (Base only), Solana-bridged tokens, and the shared suite's Base, Arbitrum, and
 zkSync Era deployments. Off-chain MetaLeX tools that involve no address or transaction (the GAIBE
 assistant, cap-table planning tools) need no wrapper.</p>
-<h2 id="2-how-it-works">2. How it works</h2>
-<p>Every engagement uses the same four steps.</p>
+<h2 id="2-live-demo-path-observable-privacy-gain">2. Live demo path &amp; observable privacy gain</h2>
+<p>For the dedicated, self-contained fixturenet E2E demo specification — including full bringup
+steps, topology diagram, wave schedule, and automated acceptance gates — see
+<strong><a href="armada-metalex-fixturenet-demo.html">armada-metalex: fixturenet E2E demo</a></strong>.</p>
+<p>To make the privacy gain immediately visible to MetaLeX and stakeholders — not buried behind a
+CLI-only milestone — thin clickable browser flows in <code>apps/web</code> ship inside <code>M5</code> (Demo 1) and
+<code>M9</code> (Demo 2).</p>
+<h3 id="before-vs-after-on-a-block-explorer">Before vs. after on a block explorer</h3>
+<table>
+<thead>
+<tr>
+<th>What an observer checks on Etherscan</th>
+<th>MetaLeX today (user's main EOA <code>0xMain</code>)</th>
+<th>Demo 1: <code>cyberSign</code> (<code>0xClean_1</code>, 32 pts)</th>
+<th>Demo 2: <code>cyberRAISE</code> (<code>0xClean_2</code>, 51 pts)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>On-chain party recorded by MetaLeX</td>
+<td><code>0xMain</code> (ENS, DeFi history, treasury exposed)</td>
+<td>Fresh <code>0xClean_1</code> derived per engagement</td>
+<td>Fresh <code>0xClean_2</code> derived per engagement</td>
+</tr>
+<tr>
+<td>Gas source</td>
+<td><code>0xMain</code> pays gas directly from personal ETH</td>
+<td>Relayer pays gas; <code>0xClean_1</code> has <strong>0 ETH</strong></td>
+<td>Privately funded via <code>PrivacyPool</code> or hub inventory</td>
+</tr>
+<tr>
+<td>Backward trace of funding</td>
+<td>Links directly to CEX withdrawals, payroll, or treasury</td>
+<td><strong>None</strong> — zero inbound transfers to <code>0xClean_1</code></td>
+<td>Stops at <code>PrivacyPool</code> unshield or standing hub inventory</td>
+</tr>
+<tr>
+<td>Forward trace of refunds / proceeds</td>
+<td>Lands back in <code>0xMain</code> or user's known wallets</td>
+<td>N/A (signature-only agreement)</td>
+<td>Terminates inside <code>PrivacyPool</code> (<code>gaslessShield</code> → <code>0zk</code>)</td>
+</tr>
+<tr>
+<td>Link across two engagements</td>
+<td>Same <code>0xMain</code> appears on every agreement and deal</td>
+<td><code>0xClean_1</code> and <code>0xClean_2</code> share zero on-chain history</td>
+<td><code>0xClean_2</code> shares zero on-chain history with <code>0xClean_1</code> or <code>0xMain</code></td>
+</tr>
+<tr>
+<td>Live dependency boundary</td>
+<td>Existing MetaLeX web app</td>
+<td>Runs on Sepolia / <code>anvil</code> against real <code>CyberAgreementRegistry</code>; <strong>no ZK proving required</strong></td>
+<td>Requires <code>M6</code> (wiring live unshield + <code>gaslessShield</code> into <code>armada-client</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="demo-1-zero-gas-private-cybersign-32-points-m1m5">Demo 1 — Zero-gas private <code>cyberSign</code> (32 points: <code>M1</code>–<code>M5</code>)</h3>
+<p><strong>Goal:</strong> Deliver a clickable browser demo on Ethereum Sepolia (or <code>anvil</code> against compiled
+MetaLeX bytecode) as early as possible, without waiting for shielded-pool proving (<code>M6</code>).</p>
 <ol>
-<li><strong>Derive the clean address.</strong> <code>engagementKey = HKDF-SHA256(ikm = rootSecret, salt =
-   "armada-metalex", info = "engagement/" || uint32(index))</code>, reduced to a valid secp256k1 scalar.
-   The domain tag keeps it disjoint from the user's 0zk keyset, which the Armada SDK derives from
-   the same root secret (<code>armada-sdk/src/wallet/derive.ts</code>). Each engagement gets its own index;
-   the device keeps an encrypted map from engagements to indices.</li>
-<li><strong>Fund it, if the action needs funds or gas.</strong> Either unshield from the user's 0zk address to
-   the clean address with <code>@armada/sdk</code>, or have the armada-nitro hub pay it from inventory
-   through a channel. A non-shield channel allocation to an external address is paid by
-   <code>_transferAsset</code> (<code>ArmadaNitroAdjudicator.sol:135-136</code>), which sends native ETH or any ERC-20
-   (<code>src/nitro/MultiAssetHolder.sol</code>), so the hub can deliver both gas and tokens.</li>
-<li><strong>Act.</strong> Sign the product's message with the clean key. If the contract verifies the signature
-   rather than the sender, armada-relayer submits it; otherwise the clean address sends the
-   transaction itself.</li>
-<li><strong>Return value.</strong> Whatever the address receives (vested tokens, refunds, sale proceeds) is
-   shielded to the user's 0zk address, through the SDK's gasless permit shield when the token
-   supports EIP-2612.</li>
+<li>Open <code>apps/web</code> connected to <code>armada-daemon --enable-relayer</code>.</li>
+<li>Click <strong>New MetaLeX Engagement</strong> → <code>crates/armada-crypto</code> derives <code>0xClean_1</code> at engagement
+   index <code>0</code> (and records the encrypted index in SQLite WAL).</li>
+<li>Load an agreement from <code>CyberAgreementRegistry</code> (<code>0xa9E808B8eCBB60Bb19abF026B5b863215BC4c134</code>);
+   the daemon verifies via <code>agreements(contractId)</code> that it has no finalizer.</li>
+<li>Click <strong>Sign &amp; Relay</strong> → <code>crates/armada-crypto</code> signs EIP-712 <code>SignatureData</code> inside Rust
+   (<code>Zeroizing</code> buffer, zero raw keys on JS heap) and submits it to <code>POST /relay/metalex</code>.</li>
+<li>The relayer broadcasts <code>signContractFor(0xClean_1, ...)</code>.</li>
+<li><strong>Verify privacy on explorer:</strong> open the transaction receipt and <code>0xClean_1</code> — the agreement is
+   validly signed on-chain, <code>msg.sender</code> is the relayer, <code>0xClean_1</code> has <code>0 ETH</code> and zero prior
+   transactions. Repeat for a second agreement to show <code>0xClean_2</code> has zero on-chain link to
+   <code>0xClean_1</code>.</li>
 </ol>
-<p>The armada-nitro hub is never a MetaLeX party. Its role is funding: it pays from standing
-inventory, and the user's dealings with it are off-chain channel updates, so its payouts don't
-correspond to any per-user on-chain event.</p>
+<h3 id="demo-2-funded-cyberraise-deal-private-return-51-points-m1m4-m6-m8-m9">Demo 2 — Funded <code>cyberRAISE</code> deal + private return (51 points: <code>M1</code>–<code>M4</code>, <code>M6</code>, <code>M8</code>, <code>M9</code>)</h3>
+<p><strong>Goal:</strong> Demonstrate a complete private capital lifecycle — private funding, on-chain investment,
+and private return — on the <code>armada-nitro</code> fixturenet and Ethereum Sepolia.</p>
+<ol>
+<li>Start in <code>apps/web</code> with shielded USDC in the user's <code>0zk</code> balance (already part of
+   <code>armada-client</code>'s shield/yield loop).</li>
+<li>Click <strong>New Deal Engagement</strong> → derives fresh <code>0xClean_2</code> (disjoint from <code>0xClean_1</code> and from
+   any durable persona).</li>
+<li>Click <strong>Fund Clean Address</strong> → <code>M6</code> unshields a rounded USDC + gas amount from <code>PrivacyPool</code>
+   (or, once <code>M7</code> lands, triggers a hub standing-inventory payout backed by an off-chain Nitro
+   channel) directly to <code>0xClean_2</code>.</li>
+<li>Click <strong>Sign &amp; Submit EOI / Pay Deal</strong> → <code>0xClean_2</code> submits <code>submitEOI</code> or <code>signDealAndPay</code>
+   (carrying its <code>CyberAgreementRegistry</code> signature inside the call) to MetaLeX's deployed
+   <code>RoundManager</code> / <code>DealManager</code>.</li>
+<li>When a refund (<code>recallEOI</code>) or proceeds arrive at <code>0xClean_2</code>, click <strong>Return to Shielded
+   Pool</strong> → <code>0xClean_2</code> signs an EIP-2612 permit and <code>ArmadaGaslessShield</code> <code>ShieldIntent</code>, and
+   the relayer executes <code>gaslessShield</code> (<code>0x6e53fbcb</code>) straight back into the user's <code>0zk</code> note.</li>
+<li><strong>Verify privacy on explorer + automated gate:</strong> <code>metalex-cyberraise</code> asserts every inbound
+   transfer to <code>0xClean_2</code> came solely from <code>PrivacyPool</code>, the relayer, or hub inventory, and
+   every outbound return landed in a <code>0zk</code> commitment — zero link to <code>0xMain</code> or <code>0xClean_1</code>.</li>
+</ol>
+<h2 id="3-current-baseline-in-armada-client">3. Current baseline in <code>armada-client</code></h2>
+<p>Before sizing net-new MetaLeX work, this table records what is already built and verified in
+<code>armada-client</code> (<code>integrated</code> @ <code>ee5cd57</code>) and sibling repositories versus what remains to wire.</p>
+<table>
+<thead>
+<tr>
+<th>Layer / capability</th>
+<th>Status today</th>
+<th>Grounded location</th>
+<th>What MetaLeX reuses vs. adds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Formal state-machine core (<code>Lean 4.35 -&gt; Rust</code>)</td>
+<td><strong>Built &amp; verified</strong> (<code>zero sorry</code>, 100+ differential traces)</td>
+<td><code>lean/ArmadaClient/Spec/</code>, <code>scripts/emit_core_model.py</code>, <code>crates/core-model</code></td>
+<td>Extend <code>lean/</code> with closed MetaLeX engagement &amp; persona ADTs; emit deterministically into <code>crates/core-model</code> (<code>--check</code> enforced).</td>
+</tr>
+<tr>
+<td>Audited Rust crypto (<code>#![forbid(unsafe_code)]</code>)</td>
+<td><strong>Built &amp; verified</strong> (HKDF-SHA-256, <code>k256</code> ECDSA, <code>alloy-primitives</code>, AES-256-GCM <code>BackupBlob</code>, <code>frost-secp256k1-evm</code> 3.0.0)</td>
+<td><code>crates/armada-crypto/src/{kdf,primitives,backup,deposit_binding,hub_custodian}.rs</code></td>
+<td>Reuse <code>hkdf_extract_sha256</code> / <code>hkdf_expand_sha256</code>, <code>k256</code>, <code>alloy-primitives</code>, and <code>BackupBlob</code>; add engagement-key KDF and MetaLeX EIP-712 / raw-digest builders.</td>
+</tr>
+<tr>
+<td>Standalone zero-Node daemon &amp; SQLite WAL</td>
+<td><strong>Built &amp; verified</strong> (<code>rusqlite</code> WAL + <code>PRAGMA foreign_keys = ON</code> + <code>ON DELETE CASCADE</code>, Linux packager + <code>Dockerfile.rust</code>)</td>
+<td><code>crates/daemon/src/{store,server,routes,watcher,transport,hub_custodian_rpc}.rs</code>, <code>stack/</code></td>
+<td>Add encrypted engagement-registry tables under the same SQLite WAL / backup / wipe boundary and MetaLeX HTTP routes.</td>
+</tr>
+<tr>
+<td>Chain watcher &amp; Nitro watchtower</td>
+<td><strong>Built &amp; verified</strong> (<code>block_progress</code> reorg cascade, <code>/watcher/ingest-block</code>, <code>/v1/logs</code>, <code>/watchtower/responses</code>, aligned with <code>AFDudley/rust-watcher</code>, <code>AC-030</code>)</td>
+<td><code>crates/daemon/src/watcher.rs</code>, <code>AFDudley/rust-watcher</code></td>
+<td>Index MetaLeX contract events (agreements, allocations, escrow deposits, vested payouts) through the existing <code>block_progress</code> pipeline.</td>
+</tr>
+<tr>
+<td><code>HubCustodian</code> live EVM execution &amp; EIP-1271</td>
+<td><strong>Built &amp; verified on <code>anvil</code></strong> (<code>AC-031</code>, 21-path adjudicator matrix, Hermes-safe encoders)</td>
+<td><code>crates/armada-crypto/src/hub_custodian.rs</code>, <code>crates/daemon/src/hub_custodian_rpc.rs</code>, <code>packages/contracts/src/hub-custodian.ts</code></td>
+<td>Reuse <code>hub_custodian_rpc.rs</code> JSON-RPC transport and <code>HubCustodian</code> delegate/FROST flow for hub-inventory funding and institutional personas.</td>
+</tr>
+<tr>
+<td>Hardware custody, mobile signer &amp; institutional MPC</td>
+<td><strong>Built &amp; verified</strong> (iOS Secure Enclave, Android StrongBox/Titan M2 <code>SELF_SIGNED</code>, <code>ConsumerSignerBoundary</code> atomic <code>sign_batch</code>, <code>SpendIntentContext</code>, <code>SpendPolicy</code>, <code>NonceWal</code>, dual-curve MPC, Noise/X25519)</td>
+<td><code>packages/rust-core/src/</code>, <code>packages/custody/</code>, <code>packages/enclave-module/</code></td>
+<td>Keep clean-address private keys off the JS heap (<code>AC-013</code>); back durable BORG/LeXcheX/founder personas with enclave or institutional MPC custody.</td>
+</tr>
+<tr>
+<td>Web &amp; mobile client shells</td>
+<td><strong>Built &amp; verified</strong> (<code>apps/web</code> zero-Node ESM; <code>apps/consumer</code> &amp; <code>apps/institutional</code> Expo 54 / RN 0.81 Hermes, zero <code>nodejs-mobile</code>, Maestro specs)</td>
+<td><code>packages/ui/</code>, <code>apps/web/</code>, <code>apps/consumer/</code>, <code>apps/institutional/</code>, <code>e2e/maestro/</code></td>
+<td>Ship thin clickable <code>apps/web</code> demo panels directly inside <code>M5</code> (Demo 1) and <code>M9</code> (Demo 2); expand to full mobile/institutional views in <code>M15</code> (adopting v2 <code>Lean -&gt; TS</code> emission as <code>AC-032</code>–<code>AC-035</code> land).</td>
+</tr>
+<tr>
+<td>Relayer pipeline</td>
+<td><strong>Partial</strong> (<code>crates/daemon/src/relay.rs</code> implements the 9-step <code>AC-012</code> pipeline disabled by default per <code>AC-009</code>, but steps 7 &amp; 9 are local stand-ins; <code>armada-relayer</code> already runs production <code>transact</code> + <code>gaslessShield</code> <code>0x6e53fbcb</code>)</td>
+<td><code>crates/daemon/src/relay.rs</code>, <code>armada-relayer/relayer-v2/actor/src/relay/selectors.ts</code></td>
+<td>Wire real JSON-RPC gas estimation &amp; submission into <code>crates/daemon/src/relay.rs</code>, add <code>gaslessShield</code> and MetaLeX selector allow-list, and expose <code>/relay/metalex</code> in both daemon and <code>armada-relayer</code> (<code>M4</code>).</td>
+</tr>
+<tr>
+<td>Shielded-pool proving &amp; sync</td>
+<td><strong>Partial</strong> (<code>packages/wallet/src/wallet.ts</code> <code>DefaultPort</code> is a skeleton over <code>vendor/armada-sdk</code>; <code>packages/rust-core/src/prover.rs</code> defines the <code>&lt; 3 GB</code> RSS / SHA-256 manifest prover boundary)</td>
+<td><code>packages/wallet/</code>, <code>vendor/armada-sdk</code>, <code>packages/rust-core/src/prover.rs</code></td>
+<td>Wire live unshield proof generation and <code>gaslessShield</code> (<code>armada-sdk/src/tx/gasless-shield.ts</code>) against the <code>armada-nitro</code> fixturenet and Sepolia pool (<code>M6</code>; not required for Demo 1).</td>
+</tr>
+<tr>
+<td>MetaLeX domain modules</td>
+<td><strong>Not yet built</strong> (zero MetaLeX code in <code>armada-client</code>)</td>
+<td>—</td>
+<td>Build <code>M1</code>–<code>M16</code> below.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="correctness-by-construction-design-check">Correctness-by-construction design check</h3>
+<ol>
+<li><strong>General classes of illegal state made impossible by construction (and structural mechanisms):</strong>
+   - <strong>Cross-engagement linkage and persona conflation</strong> (reusing a one-off engagement address
+     across engagements, silently mixing an ephemeral engagement with a soulbound <code>LeXcheX</code> /
+     <code>BORG</code> / founder persona, or colliding with the <code>0zk</code> keyset): eliminated by closed Lean
+     algebraic data types (<code>EngagementKind.ephemeral</code> vs. <code>EngagementKind.durable PersonaKind</code>,
+     monotonic engagement indices) in <code>lean/ArmadaClient/Spec/</code> deterministically emitted to
+     <code>crates/core-model</code> (<code>scripts/emit_core_model.py --check</code>), paired with domain-separated
+     HKDF-SHA-256 derivation inside <code>crates/armada-crypto</code> (<code>#![forbid(unsafe_code)]</code>,
+     <code>Zeroizing</code> key buffers, zero raw keys on the JS heap per <code>AC-013</code>).
+   - <strong>Unprovenanced funding or leaking return paths</strong> (funding a clean address from a user's
+     personal EOA or returning proceeds to a non-<code>0zk</code> address): eliminated by typed
+     funding/return transitions in <code>crates/core-model</code>, <code>SpendIntentContext</code> / <code>SpendPolicy</code>
+     verification in <code>packages/rust-core</code> (<code>AC-022</code>, <code>AC-023</code>), and mandatory on-chain
+     provenance assertions in every fixturenet gate.
+   - <strong>Spec-to-implementation drift</strong>: eliminated by registering MetaLeX invariants in
+     <code>.exophial/invariants.ir.json</code> (<code>AC-036+</code>), enforcing <code>Lean -&gt; Rust</code> emitter <code>--check</code> and
+     differential conformance in <code>npm run check</code>, and running contract checks against compiled
+     Solidity bytecode on <code>anvil</code> / <code>armada-nitro</code> fixturenet.</li>
+<li><strong>Superseded plan and duplicated implementations eliminated:</strong>
+   - Supersedes the October 2026 plan for a standalone TypeScript <code>armada-metalex</code> repository
+     carrying a parallel <code>viem</code> key-derivation/signing stack, a second encrypted storage format
+     around <code>@armada/sdk</code>, a second relayer client, and standalone <code>armada-interface</code> React/wagmi
+     components. Zero second crypto core, zero duplicate backup/storage engine, and zero JS-heap
+     secp256k1 signing fallback coexist with <code>armada-client</code>.</li>
+</ol>
+<h2 id="4-how-it-works">4. How it works</h2>
+<p>Every engagement uses the same four steps, executed through <code>armada-client</code>'s single Rust core.</p>
+<ol>
+<li><strong>Derive the clean address.</strong> Inside <code>crates/armada-crypto</code>, derive
+   <code>engagementKey = HKDF-SHA256(ikm = rootSecret, salt = "armada-metalex", info = "engagement/" || uint32(index))</code>,
+   reduced to a valid secp256k1 scalar (<code>k256::SecretKey</code>, wrapped in <code>Zeroizing</code>).
+   <code>rootSecret</code> is already derived byte-for-byte across Rust and TypeScript by
+   <code>derive_root_secret</code> (<code>crates/armada-crypto/src/kdf.rs</code>, salt <code>"armada-v1"</code>, info <code>"root"</code>).
+   The <code>"armada-metalex"</code> domain tag keeps engagement keys disjoint from the <code>0zk</code> keyset
+   (<code>armada-sdk/src/wallet/derive.ts</code>) and from <code>derive_wallet_id</code> (<code>"armada-wallet-id:v1"</code>).
+   Each engagement receives a unique monotonic index; the daemon and mobile apps persist the
+   encrypted engagement-to-index map in their existing SQLite WAL database (<code>crates/daemon/src/store.rs</code>,
+   <code>AC-007</code>), sealed with the same AES-256-GCM <code>BackupBlob</code> envelope (<code>crates/armada-crypto/src/backup.rs</code>,
+   <code>AC-019</code>/<code>AC-020</code>) and destroyed on wallet wipe (<code>AC-016</code>). For durable institutional personas
+   (<code>BORG</code>, <code>LeXcheX</code>, founder identities), <code>apps/institutional</code> can alternatively bind the persona
+   to <code>packages/rust-core</code>'s secp256k1 FROST / hardware-enclave custody (<code>AC-021</code>–<code>AC-027</code>).</li>
+<li><strong>Fund it, if the action needs funds or gas.</strong> Two private routes are supported:
+   - <strong>Shielded pool unshield (<code>PrivacyPool.transact</code>):</strong> Unshield ERC-20 tokens (or WETH/ETH) from
+     the user's <code>0zk</code> address directly to the clean EVM address via the relayer.
+   - <strong>Hub inventory payout backed by an <code>armada-nitro</code> channel:</strong> Because post-N1b/N2b
+     <code>ArmadaNitroAdjudicator</code> holds pool commitments and settles channel exits inside the pool via
+     <code>pool.transactOwned</code> rather than raw <code>_transferAsset</code> (<code>ArmadaNitroAdjudicator.sol:135-175</code>,
+     <code>PoolSpend.sol:121-195</code>), the hub delivers native ETH (gas) and/or ERC-20 directly from
+     standing hub inventory (via <code>HubCustodian.execute</code>, <code>HubCustodian.sol:91-117</code>, or the hub's
+     hot payout wallet) against off-chain Nitro channel balance updates co-signed by the user and
+     the hub's EIP-1271 delegate. The hub settles its accumulated channel balance back into the
+     pool via <code>AllocationType.SHIELD = 3</code> (<code>ArmadaNitroAdjudicator.sol:18,39</code>). Because payouts
+     come from standing hub inventory against off-chain channel updates, they correspond to no
+     per-user on-chain deposit or unshield.</li>
+<li><strong>Act.</strong> Sign the MetaLeX payload with the clean key inside <code>crates/armada-crypto</code> /
+   <code>packages/rust-core</code> (never exposing raw secret bytes to JS/Hermes, <code>AC-013</code>). If the MetaLeX
+   contract verifies the signature rather than <code>msg.sender</code>, the relayer submits it; otherwise the
+   clean address sends the transaction itself.</li>
+<li><strong>Return value.</strong> Whatever the clean address receives (vested tokens, refunds, sale proceeds)
+   is shielded back to the user's <code>0zk</code> address — through the gasless permit shield
+   (<code>gaslessShield</code>, selector <code>0x6e53fbcb</code>, <code>armada-relayer/relayer-v2/actor/src/relay/selectors.ts:21-23,40</code>,
+   signed with <code>ArmadaGaslessShield</code> v1 <code>ShieldIntent</code> from <code>armada-sdk/src/tx/gasless-shield.ts</code>)
+   when the token supports EIP-2612, or via a funded standard shield otherwise.</li>
+</ol>
+<p>The <code>armada-nitro</code> hub is never a MetaLeX party. Its sole role is private funding from standing
+inventory against off-chain channel updates.</p>
 <h3 id="system-interactions">System interactions</h3>
-<p>The diagrams show the interactions between the system components in three stages. Each lane is
-one component. A label on an arrow names what passes to the next lane. <code>/relay/metalex</code> is
-planned (C5). Every other component exists.</p>
-<p><strong>Funding.</strong> The relayer already relays <code>transact</code>
-(<code>armada-relayer/relayer-v2/actor/src/relay/selectors.ts:33</code>). <code>transfer</code> pays only a finalized
-channel (<code>armada-nitro/src/nitro/MultiAssetHolder.sol:153</code>), and any caller can submit it.</p>
+<p>The diagrams show the interactions between system components in three stages. Each lane is one
+component. A label on an arrow names what passes to the next lane. <code>/relay/metalex</code> and the
+MetaLeX signer/client modules are planned (<code>M1</code>–<code>M16</code>); every underlying <code>armada-client</code>,
+<code>armada-nitro</code>, and <code>armada-relayer</code> primitive already exists.</p>
+<p><strong>Funding.</strong> <code>armada-relayer</code> already relays <code>transact</code>
+(<code>armada-relayer/relayer-v2/actor/src/relay/selectors.ts:33</code>); <code>crates/daemon</code> already implements
+the 9-step relayer pipeline (<code>crates/daemon/src/relay.rs</code>) and live <code>HubCustodian</code> JSON-RPC
+(<code>crates/daemon/src/hub_custodian_rpc.rs</code>). Channel settlement uses <code>ArmadaNitroAdjudicator</code>
+<code>SHIELD = 3</code> commitments (<code>ArmadaNitroAdjudicator.sol:39,159-175</code>).</p>
 <pre><code class="language-mermaid">swimlane-beta TB
-  subgraph DEV[&quot;Device · armada-metalex, @armada/sdk&quot;]
+  subgraph DEV[&quot;Device · armada-client (core-model, armada-crypto, rust-core)&quot;]
     d1[&quot;prove unshield&lt;br/&gt;to clean address&quot;]
-    d2[&quot;agree channel state&lt;br/&gt;paying clean address&quot;]
+    d2[&quot;co-sign off-chain Nitro&lt;br/&gt;channel update with hub&quot;]
   end
-  subgraph REL[&quot;armada-relayer&quot;]
+  subgraph REL[&quot;Relayer · crates/daemon or armada-relayer&quot;]
     r1[&quot;POST /relay&lt;br/&gt;transact&quot;]
   end
-  subgraph HUB[&quot;armada-nitro hub&quot;]
-    h1[&quot;co-sign final state&quot;]
+  subgraph HUB[&quot;armada-nitro hub · HubCustodian&quot;]
+    h1[&quot;verify channel update,&lt;br/&gt;pay from standing inventory&quot;]
   end
   subgraph POOL[&quot;PrivacyPool&quot;]
     p1[&quot;transact: unshield&quot;]
   end
   subgraph ADJ[&quot;ArmadaNitroAdjudicator&quot;]
-    j1[&quot;transfer after finalization&lt;br/&gt;→ _transferAsset&quot;]
+    j1[&quot;later settle hub balance&lt;br/&gt;via SHIELD = 3 commitment&quot;]
   end
   subgraph EOA[&quot;Clean address&quot;]
     a1[&quot;receives ETH, tokens&quot;]
@@ -110,18 +364,18 @@ channel (<code>armada-nitro/src/nitro/MultiAssetHolder.sol:153</code>), and any 
   r1 --&gt;|transact| p1
   p1 --&gt;|unshield| a1
   d2 --&gt;|off-chain state| h1
-  h1 --&gt;|&quot;finalized outcome (any caller)&quot;| j1
-  j1 --&gt;|payout| a1
+  h1 --&gt;|&quot;ETH / ERC-20 payout&quot;| a1
+  h1 --&gt;|&quot;finalized channel&quot;| j1
 </code></pre>
-<p><strong>Action.</strong> The contract decides the path. If it checks the signature, the relayer submits it. If
-it checks <code>msg.sender</code>, the clean address sends the transaction.</p>
+<p><strong>Action.</strong> The MetaLeX contract decides the path. If it checks the signature, the relayer submits
+it through <code>/relay/metalex</code>. If it checks <code>msg.sender</code>, the clean address sends the transaction.</p>
 <pre><code class="language-mermaid">swimlane-beta TB
-  subgraph DEV[&quot;Device · armada-metalex&quot;]
-    d1[&quot;sign typed data, permit,&lt;br/&gt;raw digest or SafeTx&lt;br/&gt;with clean key&quot;]
+  subgraph DEV[&quot;Device · armada-client (armada-crypto, enclave/MPC)&quot;]
+    d1[&quot;sign EIP-712, permit,&lt;br/&gt;raw digest or SafeTx&lt;br/&gt;with clean key&quot;]
     d2[&quot;sign transaction&lt;br/&gt;with clean key&quot;]
   end
-  subgraph REL[&quot;armada-relayer&quot;]
-    r1[&quot;POST /relay/metalex&lt;br/&gt;selector allow-list (planned)&quot;]
+  subgraph REL[&quot;Relayer · crates/daemon or armada-relayer&quot;]
+    r1[&quot;POST /relay/metalex&lt;br/&gt;selector allow-list (M4)&quot;]
   end
   subgraph EOA[&quot;Clean address&quot;]
     a1[&quot;sends transaction,&lt;br/&gt;pays gas&quot;]
@@ -135,8 +389,9 @@ it checks <code>msg.sender</code>, the clean address sends the transaction.</p>
   d2 --&gt;|&quot;sender: signed tx&quot;| a1
   a1 --&gt;|&quot;msg.sender = clean address&quot;| m2
 </code></pre>
-<p><strong>Return.</strong> The wrapper pulls the tokens from the clean address with the permit. The relayer pays
-the gas (<code>selectors.ts:21,40</code>).</p>
+<p><strong>Return.</strong> The gasless shield wrapper pulls EIP-2612 tokens from the clean address with the
+permit and shields them to the user's <code>0zk</code> note. The relayer pays the gas
+(<code>selectors.ts:21-23,40</code>).</p>
 <pre><code class="language-mermaid">swimlane-beta TB
   subgraph MLX[&quot;MetaLeX contracts&quot;]
     m1[&quot;pay vested tokens,&lt;br/&gt;refunds, proceeds&quot;]
@@ -144,13 +399,13 @@ the gas (<code>selectors.ts:21,40</code>).</p>
   subgraph EOA[&quot;Clean address&quot;]
     a1[&quot;holds tokens&quot;]
   end
-  subgraph DEV[&quot;Device · @armada/sdk&quot;]
+  subgraph DEV[&quot;Device · armada-client (armada-crypto)&quot;]
     d1[&quot;sign EIP-2612 permit&lt;br/&gt;and ShieldIntent&quot;]
   end
-  subgraph REL[&quot;armada-relayer&quot;]
-    r1[&quot;POST /relay&lt;br/&gt;gaslessShield&quot;]
+  subgraph REL[&quot;Relayer · crates/daemon or armada-relayer&quot;]
+    r1[&quot;POST /relay&lt;br/&gt;gaslessShield (0x6e53fbcb)&quot;]
   end
-  subgraph POOL[&quot;gasless shield wrapper, PrivacyPool&quot;]
+  subgraph POOL[&quot;GaslessShieldWrapper, PrivacyPool&quot;]
     p1[&quot;gaslessShield&lt;br/&gt;→ shield to 0zk note&quot;]
   end
   m1 --&gt;|transfer| a1
@@ -158,11 +413,11 @@ the gas (<code>selectors.ts:21,40</code>).</p>
   r1 --&gt;|gaslessShield| p1
   a1 --&gt;|&quot;permit: transferFrom&quot;| p1
 </code></pre>
-<h2 id="3-products">3. Products</h2>
-<p>"Relayed" means our relayer submits the clean address's signature and the address needs no gas.
+<h2 id="5-products">5. Products</h2>
+<p>"Relayed" means the relayer submits the clean address's signature and the address needs no gas.
 "Sender" means the contract checks or charges <code>msg.sender</code>, so the address sends the transaction
 and needs gas.</p>
-<h3 id="31-cybersign-cyberagreementregistry">3.1 cyberSign: CyberAgreementRegistry</h3>
+<h3 id="51-cybersign-cyberagreementregistry">5.1 cyberSign: CyberAgreementRegistry</h3>
 <table>
 <thead>
 <tr>
@@ -174,7 +429,7 @@ and needs gas.</p>
 <tbody>
 <tr>
 <td>Sign or countersign an agreement</td>
-<td>EIP-712 <code>SignatureData</code> (§4.1)</td>
+<td>EIP-712 <code>SignatureData</code> (§6.1)</td>
 <td>Relayed through <code>signContractFor(signer, …)</code> (<code>CyberAgreementRegistry.sol:470</code>) when the agreement has no finalizer</td>
 </tr>
 <tr>
@@ -195,7 +450,7 @@ and needs gas.</p>
 </tbody>
 </table>
 <p><code>signContractFor</code> checks the signer's signature (<code>:1016-1039</code>) and requires the sender to be the
-finalizer or the signer <strong>only when the agreement names a finalizer</strong> (<code>:533-538</code>). The wrapper
+finalizer or the signer <strong>only when the agreement names a finalizer</strong> (<code>:533-538</code>). The client
 reads the finalizer from the registry's public <code>agreements(contractId)</code> getter (<code>:116</code>, field
 <code>:78</code>) before signing:</p>
 <ul>
@@ -203,11 +458,11 @@ reads the finalizer from the registry's public <code>agreements(contractId)</cod
   have no finalizer (<code>:346-387</code>) and are always relayed.</li>
 <li>Agreements created by MetaLeX's contracts name that contract as finalizer: LeXcheX
   (<code>creds/lexchexMinter.sol:182,257</code>), deals (<code>storage/DealManagerStorage.sol:154</code>), rounds
-  (<code>storage/RoundManagerStorage.sol:249</code>), secondary trades (<code>storage/SecondaryTradeStorage.sol:398</code>)
+  (<code>storage/RoundManagerStorage.sol:249</code>), secondary trades (<code>storage/SecondaryTradeStorage.sol:398</code>),
   and the SegCo and board-consent agreements (<code>ParentCoFactory.sol:512,539</code>;
   <code>MetaDAOFactory.sol:447,474</code>). Those signatures travel inside the product's own transaction.</li>
 </ul>
-<h3 id="32-cyberraise-rounds-and-deals">3.2 cyberRAISE: rounds and deals</h3>
+<h3 id="52-cyberraise-rounds-and-deals">5.2 cyberRAISE: rounds and deals</h3>
 <table>
 <thead>
 <tr>
@@ -240,30 +495,32 @@ reads the finalizer from the registry's public <code>agreements(contractId)</cod
 </tbody>
 </table>
 <p>A round can credential a qualifying investor with LeXcheX at allocation, binding the credential
-to the clean address (§3.4). The issuer-side officer actions (<code>createRound</code>, <code>allocate</code>, <code>reject</code>)
-are sender transactions, with the officer's escrowed signature checked under each RoundManager's
+to the clean address (§5.4). The issuer-side officer actions (<code>createRound</code>, <code>allocate</code>, <code>reject</code>)
+are sender transactions, with the officer's escrowed signature checked under each <code>RoundManager</code>'s
 own EIP-712 domain, read from the instance at runtime.</p>
-<h3 id="33-cap-table-and-company-operations">3.3 Cap table and company operations</h3>
+<h3 id="53-cap-table-and-company-operations">5.3 Cap table and company operations</h3>
 <p>Founder and officer actions are all sender transactions: setting up or forming a company
 (formation costs 1,000 USDC on Ethereum mainnet), publishing officers, seating a board, and the
-IssuanceManager's <code>onlyOwner</code> certificate and scrip functions. Holders transfer, scripify and
+<code>IssuanceManager</code>'s <code>onlyOwner</code> certificate and scrip functions. Holders transfer, scripify, and
 de-scripify LETs as senders, and shield any proceeds back. Approving security-class terms is an
-off-chain signature. Board consents produce a cyberSign agreement (§3.1).</p>
-<h3 id="34-lexchex-credentials">3.4 LeXcheX credentials</h3>
+off-chain signature. Board consents produce a cyberSign agreement (§5.1).</p>
+<h3 id="54-lexchex-credentials">5.4 LeXcheX credentials</h3>
 <p>The user verifies their wallets with off-chain signatures and signs the LeXcheX agreement, whose
 finalizer is the LeXcheX minter, so that signature rides in the minter's transaction. The
-credential is soulbound to the address that earns it and records investor type, jurisdiction and
-KYC facts. An address holding a credential is therefore a durable <strong>investor persona</strong> that the
-user creates on purpose, kept separate from one-off engagement addresses, and the wrapper warns
-the user before minting.</p>
-<h3 id="35-metavest-grants">3.5 MetaVesT grants</h3>
+credential is soulbound to the address that earns it and records investor type, jurisdiction, and
+KYC facts. An address holding a credential is therefore a durable <strong>investor persona</strong> modeled
+explicitly in <code>lean/ArmadaClient/Spec/</code> (<code>EngagementKind.durable PersonaKind.lexchex</code>), kept
+structurally separate from one-off engagement addresses, and the client requires explicit user
+confirmation before minting. Institutional investors can hold this persona behind
+<code>apps/institutional</code>'s hardware enclave and <code>SpendPolicy</code> boundary.</p>
+<h3 id="55-metavest-grants">5.5 MetaVesT grants</h3>
 <p>The grant's award agreement is signed through cyberSign. Every grantee action on the grant itself
 is sender-gated (<code>onlyGrantee</code>, <code>BaseAllocation.sol:306</code>; <code>TokenOptionAllocation.sol:134</code>;
 <code>RestrictedTokenAllocation.sol:152</code>): withdrawing vested tokens, exercising options (strike paid
-in USDC from the clean address), claiming repurchase proceeds, confirming milestones and
+in USDC from the clean address), claiming repurchase proceeds, confirming milestones, and
 transferring rights. The address is funded with gas, and with the strike for an exercise, and
 received tokens are shielded back.</p>
-<h3 id="36-lexscrow">3.6 LeXscroW</h3>
+<h3 id="56-lexscrow">5.6 LeXscroW</h3>
 <table>
 <thead>
 <tr>
@@ -291,20 +548,27 @@ received tokens are shielded back.</p>
 </tbody>
 </table>
 <p>Escrow outputs land at the party addresses and are shielded back.</p>
-<h3 id="37-ricardiantripler">3.7 RicardianTripler</h3>
+<h3 id="57-ricardiantripler">5.7 RicardianTripler</h3>
 <p>Proposing and confirming a DoubleToken LeXscroW agreement are sender transactions.
 <code>adoptBORGParticipationAgreementWithSignature</code> accepts a signature from anyone and is relayed.
 That signature is over the <strong>raw digest</strong> <code>keccak256(abi.encode(details))</code>, checked with
 <code>ecrecover</code> or ERC-1271 (<code>RicardianTriplerBORGParticipation.sol:144-148</code>), not an EIP-712 or
-personal-sign message, so the wrapper's signer supports raw-digest signing.</p>
-<h3 id="38-borg">3.8 BORG</h3>
+personal-sign message, so <code>crates/armada-crypto</code>'s signer exposes explicit raw-digest signing.</p>
+<h3 id="58-borg">5.8 BORG</h3>
 <p>A BORG member is an owner of a Gnosis Safe that runs MetaLeX's guard. The member co-signs Safe
 transactions with EIP-712 <code>SafeTx</code> signatures; the relayer submits <code>execTransaction</code>, and the guard
 enforces the BORG's whitelist. Self-removal through <code>ejectImplant</code> is a sender transaction. Joining
-starts with the BORG Participation Agreement (§3.7). Membership is long-lived, so a BORG address is
-a durable persona, like a LeXcheX one.</p>
-<h2 id="4-signing">4. Signing</h2>
-<h3 id="41-cyberagreementregistry">4.1 CyberAgreementRegistry</h3>
+starts with the BORG Participation Agreement (§5.7). Membership is long-lived, so a BORG address is
+a durable persona (<code>EngagementKind.durable PersonaKind.borg</code>), and institutional BORG signers can
+route <code>SafeTx</code> approvals through <code>apps/institutional</code>'s Operator / Co-Signer MPC workflow with
+independent <code>SpendIntentContext</code> verification (<code>AC-022</code>), local <code>SpendPolicy</code> (<code>AC-023</code>), and
+GrapheneOS Pixel Titan M2 attestation (<code>AC-025</code>).</p>
+<h2 id="6-signing">6. Signing</h2>
+<p>All MetaLeX digest construction and secp256k1 signing live in <code>crates/armada-crypto</code>
+(<code>#![forbid(unsafe_code)]</code>, using <code>alloy-primitives</code> and <code>k256</code>, already vendored in the
+<code>armada-client</code> workspace), with pure Hermes-safe ABI encoders in <code>packages/contracts</code> where
+mobile UI previews need calldata inspection without <code>node:*</code> imports.</p>
+<h3 id="61-cyberagreementregistry">6.1 CyberAgreementRegistry</h3>
 <ul>
 <li>Domain: <code>EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)</code>
   with name <code>CyberAgreementRegistry</code>, version <code>1</code>, the chain ID fixed at initialization, and
@@ -319,55 +583,61 @@ a durable persona, like a LeXcheX one.</p>
   computed from source.</li>
 <li><code>VoidSignatureData(bytes32 contractId,address party)</code> uses the same domain.</li>
 </ul>
-<h3 id="42-other-signatures">4.2 Other signatures</h3>
+<h3 id="62-other-signatures">6.2 Other signatures</h3>
 <table>
 <thead>
 <tr>
 <th>Signature</th>
 <th>Format</th>
+<th>Where implemented</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>RoundManager / DealManager officer signatures</td>
 <td>EIP-712 under each instance's own domain, read at runtime</td>
+<td><code>crates/armada-crypto/src/metalex/eip712.rs</code></td>
 </tr>
 <tr>
 <td>RicardianTripler adoption</td>
 <td>Raw <code>keccak256(abi.encode(details))</code> digest</td>
+<td><code>crates/armada-crypto/src/metalex/signer.rs</code></td>
 </tr>
 <tr>
 <td>BORG co-signing</td>
 <td>Safe EIP-712 <code>SafeTx</code> under the Safe's domain</td>
+<td><code>crates/armada-crypto/src/metalex/eip712.rs</code> (+ optional <code>apps/institutional</code> MPC approval)</td>
 </tr>
 <tr>
 <td>LeXscroW permit deposit</td>
 <td>EIP-2612 permit for the token</td>
+<td><code>crates/armada-crypto/src/metalex/eip712.rs</code></td>
 </tr>
 <tr>
 <td>Return to the pool</td>
-<td><code>@armada/sdk</code> gasless shield intent (domain <code>ArmadaGaslessShield</code>, version <code>1</code>, <code>armada-sdk/src/tx/gasless-shield.ts</code>)</td>
+<td><code>ArmadaGaslessShield</code> v1 <code>ShieldIntent</code> (<code>armada-sdk/src/tx/gasless-shield.ts</code>) + EIP-2612 permit</td>
+<td><code>crates/armada-crypto/src/metalex/eip712.rs</code></td>
 </tr>
 </tbody>
 </table>
-<h2 id="5-privacy">5. Privacy</h2>
-<p>The clean address and everything it does are public by design: it is the user's MetaLeX
-identity for that engagement. The plan keeps it from linking to anything else.</p>
+<h2 id="7-privacy">7. Privacy</h2>
+<p>The clean address and everything it does are public by design: it is the user's MetaLeX identity
+for that engagement. The architecture prevents linkage to anything else.</p>
 <table>
 <thead>
 <tr>
 <th>Possible link</th>
-<th>How the plan prevents it</th>
+<th>How <code>armada-client</code> prevents it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Where the address's funds come from</td>
-<td>Its only inbound transfers are unshields from the pool and channel payouts from hub inventory; every gate asserts this</td>
+<td>Its only inbound transfers are unshields from <code>PrivacyPool</code> and standing-inventory payouts from the <code>armada-nitro</code> hub; enforced in <code>crates/core-model</code> transitions, <code>SpendPolicy</code> (<code>AC-023</code>), and every gate's on-chain provenance assertion</td>
 </tr>
 <tr>
 <td>Gas</td>
-<td>Relayed actions need none. Gas for sender actions arrives through the same two routes</td>
+<td>Relayed actions need none. Gas for sender actions arrives through the same two private routes</td>
 </tr>
 <tr>
 <td>Amount and timing of an unshield</td>
@@ -375,190 +645,222 @@ identity for that engagement. The plan keeps it from linking to anything else.</
 </tr>
 <tr>
 <td>Where its value goes</td>
-<td>Back to the user's 0zk address through a shield, never to another address of theirs</td>
+<td>Back to the user's <code>0zk</code> address through <code>gaslessShield</code> (or standard shield), never to another address of theirs</td>
 </tr>
 <tr>
 <td>Reuse across engagements</td>
-<td>One address per engagement; durable personas (LeXcheX, BORG, a founder identity) only when the user creates one</td>
+<td>One address per engagement enforced by closed Lean types (<code>EngagementKind.ephemeral</code>); durable personas (<code>LeXcheX</code>, <code>BORG</code>, founder) exist only when explicitly created</td>
+</tr>
+<tr>
+<td>Secret leakage on device</td>
+<td>Keys stay in <code>crates/armada-crypto</code> (<code>Zeroizing</code>) / hardware enclave (<code>packages/enclave-module</code>), never on the JS heap (<code>AC-013</code>), with fail-closed auth (<code>AC-014</code>), complete wipe (<code>AC-016</code>), and zero secret telemetry (<code>AC-018</code>)</td>
 </tr>
 <tr>
 <td>Network metadata</td>
-<td>The address's reads and writes go through Armada's relayer and its read API, never the user's own node</td>
+<td>Reads and writes route through the relayer and <code>rust-watcher</code> / daemon read APIs, never the user's own public RPC identity</td>
 </tr>
 </tbody>
 </table>
-<p>Some products carry identity by nature. A LeXcheX credential records KYC facts, a company
-founder is a named party, and formation's fixed 1,000 USDC fee is a recognizable amount. For
-these, the guarantee is that the address's funding came from the pool, not that the person
-behind it is unknown, and the wrapper tells the user so.</p>
-<h2 id="6-repository">6. Repository</h2>
-<p><code>armada-metalex</code> follows <code>armada-sdk</code>'s conventions (<code>SPEC.md</code>, <code>CLAUDE.md</code>, tsup, vitest,
-<code>ABOUTME:</code> headers, subpath exports, <code>@armada/sdk</code> pinned by git SHA) and runs under exophial like
-armada-nitro.</p>
-<pre><code>armada-metalex/
-  SPEC.md  CLAUDE.md  package.json  .exophial/config.yaml
-  src/
-    keys/          engagement-key derivation; viem signer (EIP-712, personal-sign, raw digest)
-    engagements/   encrypted engagement registry, stored through @armada/sdk storage
-    funding/       fund from pool (unshield), fund from nitro (channel payout), return to pool
-    eip712/        typed-data and digest builders for every signature in section 4
-    clients/       cyber-sign, cyber-raise, issuance, company, lexchex, metavest,
-                   lexscrow, ricardian, borg
-    relay/         client for armada-relayer's MetaLeX endpoint
-    config/        MetaLeX Ethereum mainnet and Sepolia addresses
-  test/vectors/    derivation and digest vectors
-  ui/              embeddable React components (wagmi, viem), built last
+<p>Some products carry identity by nature. A LeXcheX credential records KYC facts, a company founder
+is a named party, and formation's fixed 1,000 USDC fee is a recognizable amount. For these, the
+guarantee is that the address's funding came from the pool or hub inventory — not that the person
+behind it is unknown — and the client tells the user so before acting.</p>
+<h2 id="8-integration-into-armada-client-and-sibling-repos">8. Integration into <code>armada-client</code> (and sibling repos)</h2>
+<p>MetaLeX is built inside <strong><code>armada-client</code></strong> under its existing exophial workflow, Nix flake gate
+(<code>flake.nix</code> pinning Rust 1.86, Lean 4.35.0, Aeneas, Node 22.20.0, SQLite, Foundry 1.1.0), and
+<code>Lean -&gt; Rust</code> single-core process (<code>docs/process.md</code>). No separate TypeScript repository is
+created.</p>
+<pre><code>armada-client/
+  .exophial/invariants.ir.json          extend with MetaLeX invariants AC-036+
+  lean/ArmadaClient/Spec/
+    MetaLeX.lean                        closed EngagementKind / PersonaKind / lifecycle ADTs &amp; proofs
+  crates/core-model/src/generated.rs    emitted deterministically from Lean (--check gate)
+  crates/armada-crypto/src/metalex/
+    kdf.rs                              HKDF-SHA-256 engagement key derivation (salt &quot;armada-metalex&quot;)
+    signer.rs                           k256 secp256k1 signer (EIP-712, personal-sign, raw digest)
+    eip712.rs                           typed-data &amp; digest builders for every signature in §6
+  crates/daemon/src/
+    store.rs                            encrypted engagement-index SQLite WAL table (ON DELETE CASCADE)
+    relay.rs                            live JSON-RPC submission + gaslessShield + /relay/metalex allow-list
+    metalex.rs                          HTTP routes &amp; product orchestrators (cyberSign, cyberRAISE,
+                                        issuance/company, LeXcheX, MetaVesT, LeXscroW, Ricardian, BORG)
+  packages/contracts/src/metalex/       Hermes-safe ABI encoders &amp; Ethereum mainnet/Sepolia address config
+  packages/ui/src/metalex/              shared MetaLeX engagement/persona view-models &amp; approval cards
+  apps/web/                             browser MetaLeX demo panels (Demo 1 in M5, Demo 2 in M9) + full UI
+  apps/consumer/                        Expo 54 / RN 0.81 consumer MetaLeX engagement flows
+  apps/institutional/                   durable BORG / LeXcheX / founder persona MPC approval flows
 </code></pre>
-<p>Changes in existing repositories:</p>
+<p>Changes in sibling repositories:</p>
 <ul>
-<li><strong>armada-relayer</strong> (<code>relayer-v2/actor</code>): a <code>/relay/metalex</code> endpoint with an allow-list of
-  MetaLeX selectors (<code>signContractFor</code>, <code>voidContractFor</code>, LeXscroW <code>execute</code> and
-  <code>depositTokensWithPermit</code>, RicardianTripler adoption, Safe <code>execTransaction</code>), modeled on the
-  existing selector list (<code>src/relay/selectors.ts</code>).</li>
-<li><strong>armada-nitro</strong>: a MetaLeX deploy module in the fixturenet stack (<code>stack/</code>, <code>env/reconciler</code>)
-  and the per-product gates under <code>env/gates/</code>.</li>
-<li><strong>armada-interface</strong>: optionally mounts the wrapper's components.</li>
-<li><strong>armada-sdk</strong>: no change.</li>
+<li><strong><code>armada-nitro</code></strong>: add a MetaLeX deploy module to the fixturenet stack (<code>stack/</code>,
+  <code>env/reconciler</code>) publishing deployed MetaLeX contract addresses into the network manifest
+  consumed by <code>armada-client</code> (<code>scripts/config-from-manifest.mjs</code>), plus the per-product gates
+  under <code>env/gates/</code>.</li>
+<li><strong><code>armada-relayer</code></strong> (<code>relayer-v2/actor</code>): add a <code>/relay/metalex</code> endpoint with the same
+  MetaLeX selector allow-list (<code>signContractFor</code>, <code>voidContractFor</code>, LeXscroW <code>execute</code> and
+  <code>depositTokensWithPermit</code>, RicardianTripler adoption, Safe <code>execTransaction</code>), modeled on
+  <code>src/relay/selectors.ts</code>, so production relayers and <code>crates/daemon --enable-relayer</code> expose
+  identical wire contracts.</li>
+<li><strong><code>AFDudley/rust-watcher</code></strong>: no structural change required; MetaLeX contract addresses are
+  supplied as indexed targets over the existing <code>block_progress</code> parent-hash lineage.</li>
+<li><strong><code>armada-sdk</code></strong>: no change (reused unmodified at its pinned submodule boundary per <code>AC-002</code>).</li>
 </ul>
-<h2 id="7-testing">7. Testing</h2>
+<h2 id="9-testing-and-gates">9. Testing and gates</h2>
+<p>Verification follows <code>armada-client</code>'s <code>docs/SPEC.md</code> §5 and <code>docs/process.md</code> policy (zero mocks
+in acceptance paths, ground truth from <code>cast</code> / real EVM execution, flat <code>stdout_json</code> verdicts):</p>
 <ul>
-<li><strong>Unit:</strong> derivation vectors (deterministic, domain-separated, disjoint from the 0zk keyset,
-  recoverable from the mnemonic); digest vectors for every signature in section 4, with
-  <code>SignatureData</code> checked against the live separator and typehash; a check that funding only
-  ever targets derived addresses and returns only ever target the user's 0zk address.</li>
-<li><strong>Integration on E12:</strong> MetaLeX's contracts deployed by the fixturenet stack, with their
-  addresses in its manifest. Each client runs end to end: derive, fund, act, return. The first
-  integration run also checks a relayed agreement signature against the registry's own digest.</li>
-<li><strong>Gates,</strong> one per product in armada-nitro's <code>env/gates</code> style: <code>metalex-cybersign</code> (relayed,
-  zero gas at the clean address), <code>metalex-cyberraise</code>, <code>metalex-metavest</code>, <code>metalex-lexscrow</code>,
-  <code>metalex-ricardian</code>, <code>metalex-lexchex</code> and <code>metalex-borg</code>.</li>
-<li><strong>Privacy assertion,</strong> in every gate: every inbound transfer to the clean address comes from the
-  pool, the relayer or the hub.</li>
+<li><strong>Formal &amp; core-model gate (<code>--verify-core-model</code>):</strong> Lean 4.35.0 build with zero <code>sorry</code> for
+  MetaLeX engagement/persona conservation and non-reuse theorems, <code>scripts/emit_core_model.py --check</code>
+  zero drift, Stratum 5 non-exhaustive-match mutation gate, and 100+ multi-step Lean-vs-Rust
+  differential conformance traces.</li>
+<li><strong>Crypto &amp; vector tests (<code>cargo test</code>):</strong> deterministic HKDF derivation vectors (domain-separated,
+  disjoint from <code>0zk</code> keyset and <code>derive_wallet_id</code>, recoverable from mnemonic and <code>BackupBlob</code>),
+  digest vectors for every §6 signature verified against <code>cast</code> and live <code>CyberAgreementRegistry</code>
+  <code>DOMAIN_SEPARATOR()</code> / <code>SIGNATUREDATA_TYPEHASH()</code>, and fail-closed <code>SpendPolicy</code> negative cases
+  rejecting non-derived funding targets or non-<code>0zk</code> returns.</li>
+<li><strong>Live EVM &amp; fixturenet integration (<code>anvil</code> + <code>armada-nitro</code> fixturenet):</strong> MetaLeX contracts
+  deployed by the fixturenet reconciler with addresses published in its manifest. Each client runs
+  end to end against real deployed bytecode: derive → fund → act → return. The first integration
+  run checks a relayed <code>signContractFor</code> signature live against <code>CyberAgreementRegistry</code>.</li>
+<li><strong>Per-product gates</strong> (in <code>armada-nitro</code> <code>env/gates</code> and <code>scripts/test.mjs</code> flat-JSON style):
+  <code>metalex-cybersign</code> (relayed, zero gas at the clean address), <code>metalex-cyberraise</code>,
+  <code>metalex-metavest</code>, <code>metalex-lexscrow</code>, <code>metalex-ricardian</code>, <code>metalex-lexchex</code>, <code>metalex-borg</code>,
+  and <code>metalex-company</code>.</li>
+<li><strong>Privacy provenance assertion, in every gate:</strong> assert from chain logs and traces that every
+  inbound transfer to the clean address originates strictly from <code>PrivacyPool</code>, the relayer, or the
+  <code>armada-nitro</code> hub (<code>HubCustodian</code> / hub inventory), and every outbound return lands in the
+  user's <code>0zk</code> shielded pool commitment.</li>
+<li><strong>Multi-surface parity (<code>verify-mobile</code>, <code>apps/web</code>, <code>--verify-production-pack</code>):</strong> confirm zero
+  <code>node:*</code> imports in <code>apps/web</code> and Hermes bundles, zero <code>nodejs-mobile</code>, encrypted backup
+  round-trip of engagement indices across web/daemon/mobile, and clean zero-Node Linux release
+  packaging.</li>
 </ul>
-<h2 id="8-work-breakdown">8. Work breakdown</h2>
-<p>Chunks are sized for exophial workers (at most 12 points, one point being about 10k tokens of
-peak context).</p>
+<h2 id="10-work-breakdown">10. Work breakdown</h2>
+<p>Chunks are sized for <code>exophial</code> workers (<code>&lt;= 12</code> points each; <strong>1 point = 10,000 tokens</strong> of peak
+linear worker context, matching <code>armada-client/docs/exophial-plan.md</code>). Thin clickable <code>apps/web</code>
+demo slices are embedded in <code>M5</code> (Demo 1) and <code>M9</code> (Demo 2) so both demos are browser-runnable
+immediately upon landing.</p>
 <table>
 <thead>
 <tr>
 <th>#</th>
 <th>Chunk</th>
 <th>Depends on</th>
-<th>Points</th>
+<th style="text-align: right;">Points</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>C1</td>
-<td>Repository bootstrap: build, test and exophial config; MetaLeX addresses; <code>@armada/sdk</code> dependency</td>
+<td>M1</td>
+<td>Invariants (<code>AC-036+</code>), Lean engagement/persona spec (<code>lean/ArmadaClient/Spec/MetaLeX.lean</code>), deterministic emission into <code>crates/core-model</code>, and MetaLeX mainnet/Sepolia address config</td>
 <td>—</td>
-<td>4</td>
+<td style="text-align: right;">5</td>
 </tr>
 <tr>
-<td>C2</td>
-<td>Engagement-key derivation and signer, with derivation vectors</td>
-<td>C1</td>
-<td>7</td>
+<td>M2</td>
+<td>Engagement-key HKDF derivation &amp; <code>k256</code> signer in <code>crates/armada-crypto</code> + encrypted SQLite engagement registry in <code>crates/daemon/src/store.rs</code> (with <code>BackupBlob</code> parity &amp; derivation vectors)</td>
+<td>M1</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C3</td>
-<td>Signature builders for section 4, with digest vectors</td>
-<td>C1</td>
-<td>6</td>
+<td>M3</td>
+<td>MetaLeX signature &amp; digest builders in <code>crates/armada-crypto</code> (§6 EIP-712, dynamic-domain officer, raw-digest, <code>SafeTx</code>, EIP-2612 permit, <code>ShieldIntent</code>) with <code>cast</code>-verified digest vectors</td>
+<td>M1</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C4</td>
-<td>Encrypted engagement registry</td>
-<td>C1</td>
-<td>4</td>
+<td>M4</td>
+<td>Live JSON-RPC submission in <code>crates/daemon/src/relay.rs</code>, <code>gaslessShield</code> (<code>0x6e53fbcb</code>), and <code>/relay/metalex</code> selector allow-list in <code>crates/daemon</code> and <code>armada-relayer</code></td>
+<td>M1</td>
+<td style="text-align: right;">7</td>
 </tr>
 <tr>
-<td>C5</td>
-<td>armada-relayer MetaLeX endpoint and allow-list</td>
-<td>—</td>
-<td>8</td>
+<td>M5</td>
+<td><strong>Demo 1 end to end:</strong> <code>cyberSign</code> client (<code>crates/daemon</code> + Hermes-safe <code>packages/contracts</code> encoders), thin clickable <code>apps/web</code> Demo 1 panel (create engagement → sign &amp; relay → tx receipt), and <code>metalex-cybersign</code> gate (zero gas)</td>
+<td>M2, M3, M4</td>
+<td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td>C6</td>
-<td>cyberSign client and the first relayed signature, with its gate</td>
-<td>C2, C3, C5</td>
-<td>6</td>
+<td>M6</td>
+<td>Live <code>PrivacyPool</code> unshield funding &amp; <code>gaslessShield</code> return wired into <code>armada-client</code> wallet/daemon routes, with the privacy provenance assertion</td>
+<td>M2, M4</td>
+<td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td>C7</td>
-<td>Funding from the pool and return to the pool, with the privacy assertion</td>
-<td>C2</td>
-<td>9</td>
+<td>M7</td>
+<td><code>armada-nitro</code> hub-inventory funding via off-chain channel updates + <code>HubCustodian</code> payout &amp; <code>SHIELD = 3</code> settlement</td>
+<td>M6</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C8</td>
-<td>Funding from armada-nitro channel payouts</td>
-<td>C7</td>
-<td>7</td>
+<td>M8</td>
+<td>MetaLeX deploy module for the <code>armada-nitro</code> fixturenet stack (<code>stack/</code>, <code>env/reconciler</code>) publishing manifest addresses for <code>armada-client</code></td>
+<td>M1</td>
+<td style="text-align: right;">9</td>
 </tr>
 <tr>
-<td>C9</td>
-<td>MetaLeX deploy module for the E12 fixturenet</td>
-<td>C1</td>
-<td>10</td>
+<td>M9</td>
+<td><strong>Demo 2 end to end:</strong> <code>cyberRAISE</code> client (<code>submitEOI</code>, <code>signDealAndPay</code>, <code>recallEOI</code>, officer actions), thin clickable <code>apps/web</code> Demo 2 panel (shielded balance → derive clean address → fund → act → return), and <code>metalex-cyberraise</code> gate</td>
+<td>M3, M6, M8</td>
+<td style="text-align: right;">10</td>
 </tr>
 <tr>
-<td>C10</td>
-<td>cyberRAISE client and gate</td>
-<td>C3, C7, C9</td>
-<td>9</td>
+<td>M10</td>
+<td><code>MetaVesT</code> client (grantee withdraw, option exercise, repurchase, milestones, transfer) and <code>metalex-metavest</code> gate</td>
+<td>M6, M8</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C11</td>
-<td>MetaVesT client and gate</td>
-<td>C7, C9</td>
-<td>7</td>
+<td>M11</td>
+<td><code>LeXscroW</code> (relayed permit deposit &amp; <code>execute</code>, sender admin) and <code>RicardianTripler</code> (raw-digest relayed adoption, DoubleToken) clients and gates</td>
+<td>M3, M4, M6, M8</td>
+<td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td>C12</td>
-<td>LeXscroW and RicardianTripler clients and gates</td>
-<td>C3, C5, C7, C9</td>
-<td>9</td>
+<td>M12</td>
+<td><code>LeXcheX</code> client and durable investor persona workflow (soulbound warning, enclave/MPC option) with <code>metalex-lexchex</code> gate</td>
+<td>M3, M8</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C13</td>
-<td>LeXcheX client and the persona model, with its gate</td>
-<td>C3, C9</td>
-<td>7</td>
+<td>M13</td>
+<td><code>BORG</code> client (relayed Safe <code>SafeTx</code> co-signing, <code>ejectImplant</code>, durable persona, <code>apps/institutional</code> MPC + <code>SpendPolicy</code> option) and <code>metalex-borg</code> gate</td>
+<td>M3, M4, M8</td>
+<td style="text-align: right;">7</td>
 </tr>
 <tr>
-<td>C14</td>
-<td>BORG client and gate</td>
-<td>C3, C5, C9</td>
-<td>8</td>
+<td>M14</td>
+<td>Cap-table, <code>ParentCoFactory</code> formation (1,000 USDC), <code>IssuanceManager</code> officer actions, and secondary trades, with <code>metalex-company</code> gate</td>
+<td>M6, M8</td>
+<td style="text-align: right;">8</td>
 </tr>
 <tr>
-<td>C15</td>
-<td>Cap-table and company-officer clients, including secondary trades, with a gate</td>
-<td>C7, C9</td>
-<td>9</td>
+<td>M15</td>
+<td>Full multi-surface UI expansion across <code>packages/ui</code>, <code>apps/consumer</code>, <code>apps/institutional</code>, and remaining <code>apps/web</code> product views (BORG/LeXcheX approval cards, MetaVesT, LeXscroW, company ops)</td>
+<td>M5, M9, M12, M13</td>
+<td style="text-align: right;">6</td>
 </tr>
 <tr>
-<td>C16</td>
-<td>Embeddable UI components</td>
-<td>C6, C10</td>
-<td>10</td>
-</tr>
-<tr>
-<td>C17</td>
-<td>SPEC and documentation, cross-repository cleanup</td>
+<td>M16</td>
+<td><code>docs/SPEC.md</code> update, invariant &amp; release-packaging verification (<code>package-rust-linux.mjs</code>, <code>Dockerfile.rust</code>, mobile manifests), and cross-repository cleanup</td>
 <td>all</td>
-<td>4</td>
+<td style="text-align: right;">4</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Total: 124 points.</strong></p>
+<p><strong>Total: 110 points</strong> (vs. 124 points in the October 2026 greenfield plan; the 14-point net
+reduction reflects eliminating standalone repo bootstrap, duplicate crypto/backup/storage, and
+standalone UI scaffolding while absorbing Lean formalization, live daemon RPC wiring, and
+clickable early browser demos).</p>
 <ul>
-<li>First relayed signature end to end: C1, C2, C3, C5, C6, about <strong>31 points</strong>.</li>
-<li>First engagement with funding and a return path: C1, C2, C3, C5, C7, C9, C10, about
-  <strong>53 points</strong>.</li>
-<li>After C1, chunks C2 to C5 and C9 can run in parallel. The product clients C10 to C15 are
-  independent of each other once C3, C7 and C9 have landed. C16 and C17 come last.</li>
+<li><strong>Demo 1 — clickable zero-gas <code>cyberSign</code> in <code>apps/web</code>:</strong> <code>M1</code>, <code>M2</code>, <code>M3</code>, <code>M4</code>, <code>M5</code> —
+  <strong>32 points</strong> (no shielded-pool proving dependency; runs immediately against Sepolia or <code>anvil</code>).</li>
+<li><strong>Demo 2 — clickable funded <code>cyberRAISE</code> + private return in <code>apps/web</code>:</strong> <code>M1</code>, <code>M2</code>, <code>M3</code>,
+  <code>M4</code>, <code>M6</code>, <code>M8</code>, <code>M9</code> — <strong>51 points</strong> (or <strong>59 points</strong> cumulative after Demo 1).</li>
+<li><strong>Parallelism:</strong> After <code>M1</code>, chunks <code>M2</code>, <code>M3</code>, <code>M4</code>, and <code>M8</code> run in parallel — putting Demo 1
+  on a 3-step critical path (<code>M1</code> → <code>M4</code> → <code>M5</code>). Once <code>M3</code>, <code>M6</code>, and <code>M8</code> land, all remaining
+  product clients (<code>M9</code>–<code>M14</code>) fan out across parallel <code>exophial</code> workers, followed by <code>M15</code> and
+  <code>M16</code>.</li>
 </ul>
 
 <hr/>

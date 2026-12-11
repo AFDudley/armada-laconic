@@ -30,12 +30,28 @@ Alongside the live-chain tests, an offline release gate verifies that the Lean p
 
 ## Running the demo and tests locally
 
-To launch the interactive local demo and click through the full shielded yield lifecycle in Chrome, run `npm run demo` from `armada-client` (or pass `--manifest <path> --rpc <url> --circuits-dir <dir>` to attach to an existing fixturenet) and open the printed `http://127.0.0.1:8080/` address.
-
-To run the offline formal, drift, unit, and Linux tarball checks:
+The current shielded yield work lives on linear feature branches under `github.com/AFDudley`. Clone `armada-client` and `armada-nitro` as sibling directories so the demo launcher can locate `armada-nitro` automatically (or set `ARMADA_NITRO_DIR` to its path):
 
 ```bash
-cd lean && lake build && lake build hubSwapConformance && cd ..
+git clone -b feat/w3-client-full-nitro-abi-linear https://github.com/AFDudley/armada-client.git
+git clone -b feat/w3-nitro-charter-cutover-linear https://github.com/AFDudley/armada-nitro.git
+cd armada-client && npm ci
+```
+
+The companion circuit and SDK branches are `feat/w1-circuits-owned-shapes` on [AFDudley/armada-circuits](https://github.com/AFDudley/armada-circuits) and `feat/w3-sdk-32-shapes-and-shielded-fees` on [AFDudley/armada-sdk](https://github.com/AFDudley/armada-sdk).
+
+If this is your first time booting the local Proof-of-Stake Ethereum network from `armada-nitro`, build its warm base snapshot once so subsequent boots take a few minutes instead of compiling everything from scratch:
+
+```bash
+(cd ../armada-nitro && stack/scripts/fixturenet-base-build demo-base && stack/scripts/fixturenet-teardown --reap demo-base)
+```
+
+To launch the interactive local demo and click through the full shielded yield lifecycle in Chrome, run `npm run demo` from `armada-client` and open the printed `http://127.0.0.1:8080/` address. The launcher boots a fresh local Proof-of-Stake network, extracts its deployment manifest and Groth16 circuits, builds `armada-daemon` and `apps/web`, starts both daemons, opens an active Aave v3 USDC borrow, and tears the network down cleanly when you press `Ctrl-C`. To attach to an already-running network instead, pass `--manifest <env-dir>/manifest.json --rpc http://127.0.0.1:<port> --circuits-dir <circuits-dir>` to `node scripts/run-demo.mjs`.
+
+To run the offline formal, drift, unit, and Linux tarball checks from `armada-client`:
+
+```bash
+(cd lean && lake build && lake build hubSwapConformance)
 python3 scripts/emit_core_model.py --check
 exophial refine --ir-path .exophial/invariants.ir.json --emit-dir packages/invariants/src --targets typescript --check --json
 npm run check

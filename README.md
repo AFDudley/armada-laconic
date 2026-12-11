@@ -47,6 +47,11 @@ Armada builds the crypto core; Laconic provides the substrate around it and the 
   *armada-metalex: fixturenet E2E demo.* Focused specification for the live two-act `armada-nitro`
   fixturenet demo (zero-gas `cyberSign` + funded `cyberRAISE` with `gaslessShield` return) and
   its automated privacy provenance gates.
+- **[armada-client-option2-e2e-demo.html](./armada-client-option2-e2e-demo.html)** —
+  *armada-client: Option 2 Linux & Browser E2E demo.* What the live PoS ADR-0017 Option 2
+  (`USDC ↔ Aave v3 waUSDC` via 2-of-3 FROST Hub Custodian) E2E test verifies today, formal
+  Lean 4 / invariant grounding (`AC-040..AC-043`), and an honest inventory of remaining Wave 10
+  demo-readiness gaps.
 
 ## Code
 

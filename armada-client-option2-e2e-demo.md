@@ -16,7 +16,7 @@ Two on-chain safety properties protect the user throughout the lifecycle. First,
 
 Every security-critical decision on the Hub is enforced by a formally verified state machine rather than ad-hoc server logic. The swap and vault rules are written and proved in Lean 4 (`HubSwap.lean`), comprising nine machine-checked theorems with no unproven assumptions beyond Lean's standard axioms. A deterministic code generator compiles that Lean specification directly into a `#![no_std]` Rust module (`core_model::hub_swap_step`), and 48 differential test traces confirm that the Lean model and the compiled Rust code agree on every transition.
 
-On the Hub daemon, all Option 2 channel signatures must pass through a single countersigning endpoint gated by `core_model::hub_swap_step`, while the generic turn-signing route refuses registered Option 2 channels with HTTP 400. By construction and proof, the Hub cannot sign before the user, cannot honor an expired quote, cannot violate conservation across USDC and `waUSDC`, cannot execute an Aave wrap or redemption outside its slippage bound, and can never block a user's direct `waUSDC` exit regardless of its own USDC inventory.
+On the Hub daemon, all yield-swap channel signatures must pass through a single countersigning endpoint gated by `core_model::hub_swap_step`, while the generic turn-signing route refuses registered yield-swap channels with HTTP 400. By construction and proof, the Hub cannot sign before the user, cannot honor an expired quote, cannot violate conservation across USDC and `waUSDC`, cannot execute an Aave wrap or redemption outside its slippage bound, and can never block a user's direct `waUSDC` exit regardless of its own USDC inventory.
 
 ## What the live end-to-end tests verify
 
@@ -42,23 +42,23 @@ npm run check
 node scripts/e2e-linux-release.mjs
 ```
 
-To run all three live Proof-of-Stake suites against a booted `armada-nitro` fixturenet:
+To run all three live Proof-of-Stake suites against a booted local Ethereum test network (using its extracted deployment directory `<env-dir>` and circuit artifacts directory `<circuits-dir>`):
 
 ```bash
 node scripts/e2e-browser-chrome.mjs \
-  --manifest /tmp/opt2-v2-env/manifest.json \
+  --manifest <env-dir>/manifest.json \
   --rpc http://127.0.0.1:<port> \
-  --circuits-dir /tmp/opt2-v2-circuits-norm
+  --circuits-dir <circuits-dir>
 
 node scripts/e2e-browser-standalone-pos.mjs \
-  --manifest /tmp/opt2-v2-env/manifest.json \
+  --manifest <env-dir>/manifest.json \
   --rpc http://127.0.0.1:<port> \
-  --circuits-dir /tmp/opt2-v2-circuits-norm
+  --circuits-dir <circuits-dir>
 
 ARMADA_FIXTURENET_RPC=http://127.0.0.1:<port> \
-ARMADA_FIXTURENET_MANIFEST=/tmp/opt2-v2-env/manifest.json \
-ARMADA_FIXTURENET_FROST_SHARES=/tmp/opt2-v2-env/share-1,/tmp/opt2-v2-env/share-2 \
-ARMADA_PROVER_CIRCUITS_DIR=/tmp/opt2-v2-circuits-norm \
+ARMADA_FIXTURENET_MANIFEST=<env-dir>/manifest.json \
+ARMADA_FIXTURENET_FROST_SHARES=<env-dir>/share-1,<env-dir>/share-2 \
+ARMADA_PROVER_CIRCUITS_DIR=<circuits-dir> \
   cargo test -p armada-daemon --test fixturenet_e2e -- --ignored --test-threads=1 --nocapture
 ```
 

@@ -26,7 +26,7 @@ PAGES=(
   "mobile-proving-research.md|mobile-proving-research.html|Mobile ZK proving — research note — Armada × Laconic"
   "armada-metalex-plan.md|armada-metalex-plan.html|armada-metalex: plan — Armada × MetaLeX"
   "armada-metalex-fixturenet-demo.md|armada-metalex-fixturenet-demo.html|armada-metalex: fixturenet E2E demo — Armada × MetaLeX"
-  "armada-client-option2-e2e-demo.md|armada-client-option2-e2e-demo.html|armada-client: Option 2 Linux & Browser E2E Demo — Armada × Laconic"
+  "armada-client-option2-e2e-demo.md|armada-client-option2-e2e-demo.html|Armada Shielded Yield: End-to-End Demo and Verification"
   "governance-audit-comparison.md|governance-audit-comparison.html|Governance audits compared — Armada × Laconic"
 )
 

@@ -48,10 +48,10 @@ Armada builds the crypto core; Laconic provides the substrate around it and the 
   fixturenet demo (zero-gas `cyberSign` + funded `cyberRAISE` with `gaslessShield` return) and
   its automated privacy provenance gates.
 - **[armada-client-option2-e2e-demo.html](./armada-client-option2-e2e-demo.html)** —
-  *armada-client: Option 2 Linux & Browser E2E demo.* What the live PoS ADR-0017 Option 2
-  (`USDC ↔ Aave v3 waUSDC` via 2-of-3 FROST Hub Custodian) E2E test verifies today, formal
-  Lean 4 / invariant grounding (`AC-040..AC-043`), and an honest inventory of remaining Wave 10
-  demo-readiness gaps.
+  *Armada Shielded Yield: End-to-End Demo and Verification.* How the shielded USDC / Aave v3
+  `waUSDC` yield flow works over a 2-of-3 FROST Hub Custodian channel, what the live
+  Proof-of-Stake verification suites prove, how to run the local demo, and how the local
+  harness differs from production deployment.
 
 ## Code
 

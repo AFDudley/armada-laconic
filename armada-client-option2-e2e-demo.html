@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>armada-client: Option 2 Linux & Browser E2E Demo — Armada × Laconic</title>
+<title>Armada Shielded Yield: Linux and Browser End-to-End Demo</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -21,184 +21,42 @@
   <a href="engineering/README.html">Engineering</a>
 </nav>
 
-<h1 id="armada-client-option-2-linux-browser-e2e-demo">armada-client: Option 2 Linux &amp; Browser E2E Demo</h1>
-<blockquote>
-<p><strong>Status (2026-12-11):</strong> Core live-PoS E2E verified across all 3 automated suites on <code>armada-client</code> (<code>feat/w3-client-full-nitro-abi-linear</code> @ <code>ebe4a47</code>, 0 merge commits). <strong>Wave 10</strong> is actively removing the remaining test-harness shortcuts ("cheese") — <code>1x2_owned</code> settlement, Hub self-deposited <code>waUSDC</code> without DOM-injected fields, in-channel <code>waUSDC → USDC</code> exit + browser <code>waUSDC.redeem()</code>, Armada UI skinning, and a one-command interactive launcher (<code>npm run demo</code>).</p>
-</blockquote>
-<h2 id="1-what-this-e2e-test-is-and-what-it-is-not">1. What this E2E test is (and what it is not)</h2>
-<p>This is the live end-to-end verification and interactive demo for <strong>ADR-0017 Option 2</strong> (<a href="engineering/15-hub-yield-and-swaps.html"><code>engineering/15-hub-yield-and-swaps.html</code></a>): shielded <strong>USDC ↔ Aave v3 <code>waUSDC</code></strong> yield inside a two-party Nitro state channel (<code>[Alice EOA, HubCustodianSol]</code>) running on a real local Proof-of-Stake Ethereum L1 fixturenet (<code>geth</code> + <code>lighthouse</code>), driven by two zero-Node Rust daemons and a real Chrome browser.</p>
-<p><strong>Scope boundary (fixed by ADR-0017 and the 2026-10-18 labbook ruling):</strong></p>
-<ul>
-<li><strong>In scope (v1.5 Option 2):</strong> The Hub Custodian (<code>HubCustodianSol</code>, controlled by a 2-of-3 secp256k1 FROST threshold group) wraps USDC into Aave v3's ERC-4626 <code>waUSDC</code> outside any channel, funds a dual-asset <code>[USDC, waUSDC]</code> Nitro channel alongside Alice's shielded USDC, and executes atomic <code>USDC ↔ waUSDC</code> channel swaps under <code>ConsensusApp</code> gated by a Lean-proved pure Rust core (<code>core_model::hub_swap_step</code>). Real on-chain Aave v3 borrowing drives real <code>waUSDC.convertToAssets()</code> appreciation across live PoS slots; Alice's Rust watchtower defends against stale-turn attacks; Alice settles via <code>AdjudicatorSol.conclude()</code> + independent per-asset <code>AdjudicatorSol.transfer(assetIndex)</code> back into <code>PoolSol</code>.</li>
-<li><strong>Out of scope for this demo (v2 / rejected in 2026-10-18 labbook item 20 &amp; §5):</strong> An in-channel collateralized borrow/liquidation app with LTV and price oracles. Yield in this demo comes from real on-chain Aave v3 borrowers paying interest into the USDC reserve backing <code>waUSDC</code>.</li>
-</ul>
-<h2 id="2-live-pos-e2e-topology">2. Live PoS E2E topology</h2>
-<p>Every transaction executes against real Charter-compiled Solidity contracts (<code>PoolSol</code>, <code>AdjudicatorSol</code>, <code>HubCustodianSol</code>, <code>ConsensusAppSol</code>) and real Aave v3 contracts on real local PoS blocks — zero mocked RPCs, zero <code>evm_increaseTime</code>/<code>evm_mine</code> time-warps, zero synthetic receipts, zero proof bypasses.</p>
-<pre><code>┌─────────────────────────────────────────────────────────────────────────┐
-│ Real Chrome Browser (apps/web + armada_wasm.wasm + @armada/sdk)         │
-│  • Daemon Mode: talks to Alice's Rust daemon + Hub FROST daemon         │
-│  • Standalone Mode: zero daemon; EIP-1193 + WebCrypto SHA-256 circuits  │
-│    + in-browser snarkjs Groth16 proving directly against Geth RPC       │
-└───────────────────────────────┬───────────────────────┬─────────────────┘
-                                │ HTTP                  │ HTTP
-              ┌─────────────────▼────────────┐  ┌───────▼─────────────────────────┐
-              │ Alice Daemon (Rust, 0-Node)  │  │ Hub Custodian Daemon (Rust)     │
-              │ • EOA Nitro peer + Watchtower│  │ • 2-of-3 FROST (--frost-shares) │
-              │ • Native Rust Groth16 prover │  │ • Sole signing gate:            │
-              │ • PoolScanner (SQLite WAL)   │  │   core_model::hub_swap_step     │
-              │ • LiveExecutor (preflight +  │  │ • HubVaultClient (FROST         │
-              │   broadcast + receipt ledger)│  │   HubCustodianSol.execute()     │
-              └─────────────────┬────────────┘  │   for Aave wrap/redeem/shield)  │
-                                │               └───────┬─────────────────────────┘
-                                └───────────┬───────────┘
-                                            ▼ JSON-RPC
-              ┌───────────────────────────────────────────────────────────┐
-              │ armada-nitro Live PoS Fixturenet (Geth + Lighthouse)      │
-              │ • PoolSol + Groth16Verifier (plain + TransactOwned VKs)   │
-              │ • AdjudicatorSol (allow-list: USDC, WETH, wstETH, waUSDC) │
-              │ • HubCustodianSol (on-chain FROST EIP-1271 + execute())   │
-              │ • Real USDC + Aave v3 Pool + ERC-4626 waUSDC (StataToken) │
-              │ • Live Aave v3 Borrower (supplies &amp; borrows USDC on-chain)│
-              └───────────────────────────────────────────────────────────┘
-</code></pre>
-<h2 id="3-invariants-and-formal-verification-ac-040ac-043-adr-0017-i1i7">3. Invariants and formal verification (<code>AC-040..AC-043</code>, ADR-0017 I1–I7)</h2>
-<p>The Option 2 implementation follows a strict <strong>Construction → Proof → Check</strong> hierarchy with a single authoritative pure core:</p>
-<table>
-<thead>
-<tr>
-<th>Invariant</th>
-<th>ADR-0017</th>
-<th>Enforcement rung</th>
-<th>Source / Artifact</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>AC-040</code></td>
-<td>I1, I2, I4</td>
-<td><strong>Proof + Construction</strong></td>
-<td><a href="https://github.com/AFDudley/armada-client">HubSwap.lean</a> (9 zero-<code>sorry</code> theorems, standard Lean axioms only) → deterministically emitted via <code>emit_core_model.py --check</code> (<code>zero drift</code>) into <code>#![no_std]</code> <code>core_model::hub_swap_step</code> + 48 differential Lean-vs-Rust conformance traces.</td>
-</tr>
-<tr>
-<td><code>AC-041</code></td>
-<td>I3</td>
-<td><strong>Construction + Proof</strong></td>
-<td><code>POST /hub/swap/countersign</code> is the <strong>sole signing gate</strong> for Option 2 channels; verifies user signed first (<code>verify_user_signed_first</code>), quote active (<code>hubSwap_rejects_hub_first_*</code>, <code>hubSwap_rejects_expired_*</code>), and exact dual-asset conservation (<code>hubSwap_*_conserves_both_assets</code>). <code>POST /channels/propose-turn</code> rejects Option 2 channels fail-closed (<code>400</code>).</td>
-</tr>
-<tr>
-<td><code>AC-042</code></td>
-<td>I7</td>
-<td><strong>Construction + Proof</strong></td>
-<td><code>HubCustodianSol.execute()</code> Aave v3 wrap/redeem enforces exact <code>approve(0)</code>/<code>approve(amt)</code> and slippage bounds (<code>hubSwap_vault_rejects_slippage</code>) outside any channel.</td>
-</tr>
-<tr>
-<td><code>AC-043</code></td>
-<td>I5, I6</td>
-<td><strong>Proof + Construction</strong></td>
-<td>Direct <code>waUSDC</code> exit (<code>SettleDirectWaUsdc</code>) is unconditional regardless of Hub USDC inventory (<code>hubSwap_direct_wausdc_exit_unconditional</code>), settled via independent <code>AdjudicatorSol.transfer(assetIndex=1)</code> under on-chain <code>holdingsLock[channelId]</code>.</td>
-</tr>
-</tbody>
-</table>
-<p>Canonical registry bindings are anchored in <code>.exophial/invariants.ir.json</code> and emitted to <code>packages/invariants/src/invariants_gen.ts</code> by <code>exophial refine</code> (<code>ok: true, count: 40, drift: []</code>).</p>
-<h2 id="4-what-is-currently-verified-on-live-pos-at-ebe4a47">4. What is currently verified on live PoS (at <code>ebe4a47</code>)</h2>
-<p>All three automated live-PoS suites and the offline release gate pass on <code>feat/w3-client-full-nitro-abi-linear</code> @ <code>ebe4a47</code> (verified on live PoS fixturenet <code>opt2-aave-e2e</code>, followed by clean teardown with <code>docker ps -a</code> empty and <code>NO_TMPFS_MOUNTS</code>):</p>
-<table>
-<thead>
-<tr>
-<th>Suite</th>
-<th>Command</th>
-<th>Verdict</th>
-<th>Verified On-Chain Evidence</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>1. Headless Rust Daemon (10 live PoS tests)</strong></td>
-<td><code>cargo test -p armada-daemon --test fixturenet_e2e -- --ignored --test-threads=1</code></td>
-<td><strong>10/10 PASS</strong> (<code>143s</code>)</td>
-<td>Mismatched <code>--frost-shares</code> rejected fail-closed; 2-daemon <code>[Alice EOA, HubCustodianSol]</code> FROST <code>challenge → checkpoint</code>; live FROST <code>HubCustodianSol.execute()</code> Aave v3 <code>USDC → waUSDC</code> wrap &amp; redeem; AC-041 <code>400</code> on <code>/channels/propose-turn</code>; user-first <code>core_model::hub_swap_step</code> swap &amp; close.</td>
-</tr>
-<tr>
-<td><strong>2. Zero-Node Linux Release + Real Chrome (Option 2)</strong></td>
-<td><code>node scripts/e2e-browser-chrome.mjs --manifest ... --rpc ... --circuits-dir ...</code></td>
-<td><strong>PASS</strong> (<code>1m30s</code>, <code>ok: true</code>, <code>zeroPageErrorsOk: true</code>, <code>restartPersistenceOk: true</code>)</td>
-<td>Hub FROST wrap <code>50,000,000 USDC → 49,999,996 waUSDC</code> (<code>0xd018…9c00</code>..<code>0x239e…41df</code>) + <code>waUSDC</code> shield &amp; <code>depositFromNote</code> (<code>0xa85f…b696</code>) → Alice <code>PoolSol.shield(20 USDC)</code> (<code>0x891b…a8fe</code>) &amp; <code>depositFromNote(USDC)</code> (<code>0x766c…13c7</code>) → Turn 0 <code>[USDC, waUSDC]</code> co-sign → Turn 2 atomic <code>USDC → waUSDC</code> swap via <code>/hub/swap/countersign</code> + AC-041 <code>400</code> check → live Aave v3 borrower driving <code>waUSDC.convertToAssets(1e18)</code> <strong><code>1000000074475641482 → 1000000096137217366</code></strong> → stale Turn 0 <code>challenge()</code> (<code>0x3c17…373b</code>) + autonomous <code>rust-watcher</code> Turn 2 FROST <code>checkpoint()</code> (<code>0x99b3…8db2</code>, <code>ChallengeCleared</code> turn 2) → <code>conclude()</code> (<code>0xee7b…2fa9</code>) + independent <code>transfer(assetIndex=1)</code> (<code>0x0072…ec61</code>, direct <code>waUSDC</code> SHIELD exit) → <code>waUSDC</code> unshield (<code>0xfcf5…0e21</code>, <code>19,899,998 waUSDC</code>) → Alice Aave <code>waUSDC.redeem()</code> (<code>0x5121…b451</code>, recovering <code>19,900,000 USDC</code>) → Hub FROST redeem (<code>89,999,999 waUSDC → 90,000,008 USDC</code>, <code>0xe01d…ff68</code>); all 6 receipts durable across SQLite restart.</td>
-</tr>
-<tr>
-<td><strong>3. Zero-Daemon Real Chrome (Standalone Browser Mode)</strong></td>
-<td><code>node scripts/e2e-browser-standalone-pos.mjs --manifest ... --rpc ... --circuits-dir ...</code></td>
-<td><strong>PASS</strong> (<code>10s</code>, <code>ok: true</code>, <code>zeroDaemonVerified: true</code>, <code>inBrowserSnarkjsUnshieldOk: true</code>)</td>
-<td>Zero <code>armada-daemon</code> running; <code>armada_wasm.wasm</code> + EIP-1193 <code>approve</code> (<code>0x7c1b…9d61</code>) + <code>PoolSol.shield</code> (<code>0x3be4…c9212</code>) + WebCrypto-SHA-256-verified in-browser <code>snarkjs</code> <code>1x1</code> unshield (<code>0xf8b7…bcc4</code>).</td>
-</tr>
-<tr>
-<td><strong>4. Offline Formal, Drift &amp; Zero-Node Tarball Gate</strong></td>
-<td><code>lake build &amp;&amp; emit_core_model.py --check &amp;&amp; exophial refine --check &amp;&amp; npm run check &amp;&amp; node scripts/e2e-linux-release.mjs</code></td>
-<td><strong>PASS</strong></td>
-<td>0 <code>sorry</code>; <code>emit_core_model: zero drift</code>; <code>exophial refine: ok=true, count=40, drift=[]</code>; 247/247 TS tests + full Rust workspace tests green; <code>zero_node_in_release: true</code>, <code>browser_chrome_ok: true</code>.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="5-honest-status-what-is-still-cheese-and-actively-being-fixed-wave-10">5. Honest status: what is still "cheese" and actively being fixed (Wave 10)</h2>
-<p>The automated suites above prove the real on-chain cryptography, FROST signing, Aave v3 yield accrual, watchtower rescue, and per-asset settlement — <strong>but the current <code>ebe4a47</code> snapshot is not yet a clean, human-clickable browser demo.</strong> Five concrete shortcuts ("cheese") still exist at <code>ebe4a47</code> and are being eliminated in <strong>Wave 10</strong>:</p>
-<table>
-<thead>
-<tr>
-<th>#</th>
-<th>Shortcut / Gap at <code>ebe4a47</code></th>
-<th>Why it blocks a real human user</th>
-<th>Wave 10 Fix &amp; Live Status</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>1</strong></td>
-<td><strong>Test harness runs the Hub's <code>waUSDC</code> funding leg &amp; injects hidden DOM fields</strong> (<code>#hub-wausdc-held-note-random</code>, <code>#hub-wausdc-held-note-value</code>, <code>#hub-wausdc-amount</code>)</td>
-<td>A human clicking <strong>Open Yield Channel</strong> in Chrome cannot fund the Hub side without <code>e2e-browser-chrome.mjs</code> doing it from Node and pasting randoms into the DOM.</td>
-<td><strong>In progress (W10-2 + W10B):</strong> Lock-free <code>POST /hub/vault/deposit-wausdc</code> + <code>GET /hub/swap/channel/:id</code> on the Hub daemon; browser orchestrates the real Hub leg directly; delete all 3 hidden DOM inputs.</td>
-</tr>
-<tr>
-<td><strong>2</strong></td>
-<td><strong><code>1x2_owned</code> VK missing from fixturenet <code>Groth16Verifier</code></strong> (forcing a magic-number <code>shieldGross</code> search in <code>e2e-browser-chrome.mjs</code> so <code>hubWaUsdc_after == 0</code>)</td>
-<td>Any human typing an arbitrary USDC amount (e.g. <code>10</code> or <code>25</code> USDC) when <code>waUSDC</code> rate &gt; <code>1.0</code> leaves a non-zero Hub remainder and reverts <code>AdjudicatorSol.transfer</code> with <code>payoutCountMismatch()</code>.</td>
-<td><strong>Code committed (W10-1 <code>a01ce515</code> in <code>armada-nitro</code>, rebuilding env image; W10-3 <code>8fa2cb6</code>, 33/33 tests pass):</strong> Registered <code>(1, 2)</code> (<code>1x2_owned</code>, already built in <code>armada-circuits</code>) on <code>Groth16Verifier</code> and generalized <code>buildPerAssetShieldTransferTx</code> to emit <code>1x1_owned</code> or <code>1x2_owned</code> automatically.</td>
-</tr>
-<tr>
-<td><strong>3</strong></td>
-<td><strong>No browser UI path for in-channel <code>waUSDC → USDC</code> exit (<code>SettleUsdc</code>) or Alice <code>waUSDC.redeem()</code></strong></td>
-<td>Chrome can only do direct <code>waUSDC</code> exit today, and Node calls <code>aliceWaUsdc.redeem()</code> after unshield.</td>
-<td><strong>In progress (W10-2 + W10-3 + W10B):</strong> Add lock-free <code>POST /wallet/redeem-wausdc</code> on Alice's daemon and wire both <strong>Exit Swap (<code>waUSDC → USDC</code>)</strong> and <strong>Direct <code>waUSDC</code> Exit + Redeem</strong> buttons into Chrome.</td>
-</tr>
-<tr>
-<td><strong>4</strong></td>
-<td><strong><code>core_model</code> <code>delta: 0</code> / mismatched <code>#unshield-amount</code> workaround</strong></td>
-<td><code>liveOption2Swap</code> leaves <code>core_model</code>'s scalar balance at <code>19,900,000</code> (USDC principal) after swapping to <code>19,899,998</code> <code>waUSDC</code>, forcing the test script to pass the principal into <code>#unshield-amount</code>.</td>
-<td><strong>Queued (W10B):</strong> Display real multi-asset balances (<code>USDC</code>, <code>waUSDC</code>, live <code>convertToAssets</code> USDC value) directly in the UI and spend the tracked shielded note cleanly without faking <code>#unshield-amount</code>.</td>
-</tr>
-<tr>
-<td><strong>5</strong></td>
-<td><strong>Raw Stage-0 developer HTML + no one-command launcher</strong></td>
-<td><code>apps/web/index.html</code> is a 799-line raw debug form (manual hex secrets, URLs, raw integers) with no way to launch and click through the demo in one command.</td>
-<td><strong>Skin committed (W10-4 <code>b7259e3</code>):</strong> Ported official Armada dark + light gem-wash CSS tokens and chevron SVG mark from <code>armada-interface</code>. <strong>W10B</strong> wires the clean demo layout, collapsible dev drawer, auto-config from <code>GET /config</code>, and one-command <code>scripts/run-demo.mjs</code> (<code>npm run demo</code>).</td>
-</tr>
-<tr>
-<td><strong>6</strong></td>
-<td><strong>Branches not yet integrated onto <code>main</code></strong></td>
-<td>All Wave 9–10 work lives on linear feature worktrees (<code>armada-client</code>, <code>armada-nitro</code>, <code>armada-circuits</code>).</td>
-<td>Integrate linearly onto <code>main</code> after Wave 10 passes full live-PoS verification.</td>
-</tr>
-</tbody>
-</table>
-<h2 id="6-how-to-run-the-current-live-pos-verification">6. How to run the current live-PoS verification</h2>
-<p>From <code>armada-client</code> (<code>feat/w3-client-full-nitro-abi-linear</code>):</p>
-<pre><code class="language-bash"># 1. Offline formal proofs + emitter drift + invariant bindings + full Rust/TS + zero-Node tarball
-cd lean &amp;&amp; lake build &amp;&amp; lake build hubSwapConformance &amp;&amp; cd ..
+<h1 id="armada-shielded-yield-linux-and-browser-end-to-end-demo">Armada Shielded Yield: Linux and Browser End-to-End Demo</h1>
+<p>This document explains what the current Linux and browser end-to-end test of Armada's shielded yield architecture actually exercises, how the pieces fit together, and what still separates the automated test suite from a clean, self-contained interactive demo. It is written for a technical reader who understands Ethereum, state channels, and zero-knowledge proofs, without assuming familiarity with our internal repository jargon.</p>
+<h2 id="what-the-demo-does">What the demo does</h2>
+<p>Armada lets a user earn real Aave v3 lending yield on USDC without exposing their identity or linking their deposits to their withdrawals on Ethereum. Rather than building an in-channel lending protocol with custom liquidations and price oracles, the current design (recorded in <a href="engineering/09-architecture-decisions.html">ADR-0017</a> and <a href="engineering/15-hub-yield-and-swaps.html">Hub Yield and Swaps</a>) treats yield as an ordinary asset swap inside a two-party Nitro state channel.</p>
+<p>A user starts with plain USDC on Ethereum and shields it into Armada's privacy pool (<code>PoolSol</code>), receiving a private note backed by a BN254 Groth16 zero-knowledge proof. From that shielded balance, the user opens a two-party payment and swap channel with a Hub Custodian (<code>HubCustodianSol</code>), funding the channel directly from their shielded note so an on-chain observer sees a channel deposit without learning which wallet funded it. On the other side of the channel, the Hub Custodian—controlled on-chain by a 2-of-3 secp256k1 FROST threshold signing group rather than a single hot key—manages Aave v3 liquidity outside any channel. It wraps USDC into Aave v3's non-rebasing ERC-4626 share token (<code>waUSDC</code>), shields those shares, and funds its side of the channel.</p>
+<p>Once both sides are funded, entering yield is a single off-chain state update. The Hub quotes an exchange rate read live from Aave v3's <code>waUSDC</code> vault with a short expiration window. The user signs the swap state first, trading their in-channel USDC for the Hub's in-channel <code>waUSDC</code>, and the Hub countersigns with a 2-of-3 FROST threshold signature. Because <code>waUSDC</code> is a non-rebasing share token whose redemption value in USDC increases continuously as on-chain Aave v3 borrowers pay interest, the user earns real Aave yield simply by holding <code>waUSDC</code> inside the channel. No smart contract on the settlement path needs to track interest rates or read an oracle.</p>
+<p>Safety relies on two mechanisms that the test exercises live on-chain. First, whenever a new channel state is co-signed, the user's daemon arms an autonomous Rust watchtower with a signed <code>checkpoint</code> transaction for that latest turn. If an adversary submits an older channel state to <code>AdjudicatorSol.challenge</code>, the watchtower detects the on-chain event and broadcasts the newer co-signed state, which <code>AdjudicatorSol</code> verifies against <code>HubCustodianSol</code> via EIP-1271 threshold-signature verification to clear the challenge. Second, closing the channel never depends on Hub cooperation or Aave liquidity: the user can always settle <code>waUSDC</code> directly back into the privacy pool via <code>AdjudicatorSol.conclude</code> and a per-asset <code>transfer</code> proof, unshield the <code>waUSDC</code> to an Ethereum address, and redeem it for USDC on Aave v3—or, on the cooperative path, swap <code>waUSDC</code> back to USDC inside the channel and settle directly to shielded USDC.</p>
+<h2 id="architecture-and-formal-guarantees">Architecture and formal guarantees</h2>
+<p>The client stack is designed so the Linux distribution ships as a self-contained native Rust binary with no Node.js runtime required to run the daemon, watchtower, or prover. The browser interface is served as static files directly by that daemon and communicates with it over local HTTP, while also loading a WebAssembly build of the client state machine for local state transitions. A separate standalone browser mode removes the daemon altogether, connecting directly to an Ethereum JSON-RPC endpoint and an EIP-1193 wallet, verifying SHA-256 circuit artifact digests via WebCrypto, and generating Groth16 proofs inside the browser with <code>snarkjs</code>.</p>
+<p>Every security-critical Hub decision is anchored in a formally verified specification rather than ad-hoc runtime checks. The channel swap state machine is written and proved in Lean 4 (<code>HubSwap.lean</code>, nine machine-checked theorems with zero <code>sorry</code> placeholders and only standard Lean axioms) and deterministically compiled into a <code>#![no_std]</code> Rust module (<code>core_model::hub_swap_step</code>), with 48 differential test traces confirming that the Lean specification and the generated Rust code agree on every state transition. The Hub daemon routes all Option 2 signing requests through a single countersigning endpoint guarded by <code>hub_swap_step</code>, while its generic turn-signing endpoint refuses Option 2 channels outright. By construction and proof, the Hub cannot sign before the user, cannot accept an expired quote, cannot violate per-asset conservation across USDC and <code>waUSDC</code>, cannot execute an Aave vault deposit or redemption outside its slippage bound, and can never block a user's direct <code>waUSDC</code> exit regardless of its own USDC inventory.</p>
+<h2 id="what-the-live-end-to-end-test-actually-runs">What the live end-to-end test actually runs</h2>
+<p>Our acceptance bar is a real local Ethereum Proof-of-Stake network—Geth and Lighthouse running inside Docker containers, bootstrapped by <code>armada-nitro</code>'s reconciler—rather than a fast-forwarded mock chain. There are no mocked JSON-RPC endpoints, no synthetic receipts, no proof-verification bypasses, and no <code>evm_increaseTime</code> or <code>evm_mine</code> shortcuts to fake interest accrual. Every contract on the fixturenet (<code>PoolSol</code>, <code>AdjudicatorSol</code>, <code>HubCustodianSol</code>, <code>ConsensusAppSol</code>, USDC, Aave v3, and ERC-4626 <code>waUSDC</code>) is the real compiled Solidity bytecode.</p>
+<p>Three automated suites run against this live Proof-of-Stake network:</p>
+<ol>
+<li><strong>Headless Rust daemon suite (10 live tests).</strong> Exercises local Groth16 proving, SQLite persistence across restarts, fail-closed startup when FROST key shares do not match the on-chain <code>HubCustodianSol</code> group key, two-daemon ECDSA + 2-of-3 FROST channel co-signing and challenge recovery, live FROST-signed Aave v3 <code>USDC → waUSDC</code> wraps and redemptions through <code>HubCustodianSol.execute</code>, refusal of blind signing on Option 2 channels, and user-first <code>hub_swap_step</code> countersigning.</li>
+<li><strong>Full Chrome browser and two-daemon suite.</strong> Spawns the standalone Rust release binary twice (one instance as Alice's EOA daemon with native Groth16 proving and watchtower enabled; one instance as the 2-of-3 FROST Hub Custodian), drives a real headless Chrome instance over the Chrome DevTools Protocol, and executes the entire lifecycle on-chain: wrapping 50 USDC into <code>waUSDC</code> via FROST, shielding and depositing into the <code>[USDC, waUSDC]</code> channel, shielding 20 USDC for Alice and opening the channel, executing the atomic <code>USDC → waUSDC</code> swap through the Lean-proved signing gate, confirming that the generic signing endpoint rejects the channel with HTTP 400, opening a real on-chain Aave v3 USDC borrow from a third account so live pool utilization accrues real interest, submitting a stale Turn 0 challenge and confirming that Alice's watchtower autonomously clears it on-chain at Turn 2, waiting for <code>waUSDC.convertToAssets(1e18)</code> to strictly increase across real Proof-of-Stake slots (in our verified run, growing from <code>1,000,000,074,475,641,482</code> to <code>1,000,000,096,137,217,366</code>), concluding the channel and settling <code>waUSDC</code> independently back into <code>PoolSol</code>, unshielding <code>waUSDC</code> and redeeming it on Aave v3 for USDC, redeeming the Hub's remaining <code>waUSDC</code> shares via FROST, and restarting Alice's daemon to confirm every receipt survives in SQLite with zero browser console or page errors.</li>
+<li><strong>Zero-daemon standalone browser suite.</strong> Runs with no Rust daemon at all, verifying that Chrome loads the WebAssembly core, connects directly to Geth RPC and an EIP-1193 provider, shields USDC into <code>PoolSol</code>, verifies circuit artifacts in WebCrypto, proves a <code>1x1</code> unshield in-browser with <code>snarkjs</code>, and confirms the unshielded USDC balance on-chain.</li>
+</ol>
+<p>An additional offline release check verifies that the Lean proofs compile cleanly, the Lean-to-Rust emitter and invariant bindings have zero drift, all Rust and TypeScript unit tests pass, and the packaged Linux release tarball contains zero Node.js files and boots cleanly under Chrome.</p>
+<h2 id="current-state-and-remaining-gaps">Current state and remaining gaps</h2>
+<p>All three automated live Proof-of-Stake suites and the offline release gate pass on our feature branch (<code>armada-client</code> <code>feat/w3-client-full-nitro-abi-linear</code>). However, passing an automated test script is not the same thing as having a clean demo that a person can launch and click through in their own browser. Five concrete shortcuts remained in the initial Option 2 implementation, and we are removing them right now so the browser experience is genuinely self-contained.</p>
+<p>First, the initial Chrome test script handled the Hub Custodian's side of channel funding from Node.js and injected the resulting note randomness into hidden browser form fields, meaning a human opening the page could not open a yield channel on their own. We have now added dedicated daemon endpoints so the Hub broadcasts and persists its own <code>depositFromNote</code> transaction (<code>POST /hub/vault/deposit-wausdc</code> and <code>GET /hub/swap/channel/:id</code>), removed the hidden form fields completely, and moved channel-open orchestration into the browser application itself.</p>
+<p>Second, the fixturenet's on-chain Groth16 verifier originally registered only single-output (<code>1x1_owned</code>) and merge (<code>2x1_owned</code>) contract-owned circuit keys, omitting the two-output (<code>1x2_owned</code>) key needed whenever <code>AdjudicatorSol.transfer</code> splits a channel-held note between Alice and a non-zero Hub share or remainder. Because of that omission, the initial test script had to search for a carefully chosen deposit size that forced the Hub's post-swap <code>waUSDC</code> balance to zero. We have registered the <code>1x2_owned</code> verifying key in <code>armada-nitro</code>'s reconciler, rebuilt the fixturenet environment image, generalized the browser's settlement builder to emit <code>1x1_owned</code> or <code>1x2_owned</code> proofs automatically for any swap amount and any live Aave exchange rate, and added cryptographic derivation of the Hub's contract-owned settlement note inside the Hub's countersigning gate.</p>
+<p>Third, the browser UI initially only exposed direct <code>waUSDC</code> exit and left the final Aave <code>waUSDC.redeem</code> call to the Node.js test harness. We have added a native daemon endpoint (<code>POST /wallet/redeem-wausdc</code>) so the browser can trigger real on-chain Aave redemptions directly, wired the cooperative in-channel <code>waUSDC → USDC</code> exit swap into the UI alongside direct <code>waUSDC</code> exit, and fixed unshielding so the browser spends the exact tracked shielded note without relying on manual balance overrides.</p>
+<p>Fourth, the original web page was an unstyled developer form filled with raw hexadecimal inputs, unformatted six-decimal integers, and unrelated debug panels, with no single command to start the stack. We have skinned the interface with Armada's design tokens (dark mode and light mode gem-wash theme, typography, and brand mark from <code>armada-interface</code>), auto-configured connection details from the daemon's <code>/config</code> endpoint, moved legacy debug panels into a collapsible developer drawer, and added a one-command launcher (<code>npm run demo</code>) that boots the Proof-of-Stake fixturenet, both daemons, and an active Aave v3 borrower, then prints a localhost URL ready to open in a browser.</p>
+<p>What remains right now is the final live Proof-of-Stake verification pass against the newly rebuilt <code>1x2_owned</code> fixturenet snapshot—exercising the updated zero-shortcut browser flow, the <code>npm run demo</code> launcher, and all three automated suites end-to-end—followed by integrating the linear feature branches onto <code>main</code>.</p>
+<h2 id="running-the-verification-suites">Running the verification suites</h2>
+<p>From the <code>armada-client</code> repository, the offline formal verification, drift checks, full unit test suites, and Linux release packaging gate run with:</p>
+<pre><code class="language-bash">cd lean &amp;&amp; lake build &amp;&amp; lake build hubSwapConformance &amp;&amp; cd ..
 python3 scripts/emit_core_model.py --check
 exophial refine --ir-path .exophial/invariants.ir.json --emit-dir packages/invariants/src --targets typescript --check --json
 npm run check
 node scripts/e2e-linux-release.mjs
-
-# 2. Against a booted armada-nitro live PoS fixturenet (with extracted /env + /circuits):
-ARMADA_FIXTURENET_RPC=http://127.0.0.1:&lt;port&gt; \
+</code></pre>
+<p>Against a running <code>armada-nitro</code> Proof-of-Stake fixturenet (with its extracted deployment manifest, FROST share files, and circuit directory), the three live suites run with:</p>
+<pre><code class="language-bash">ARMADA_FIXTURENET_RPC=http://127.0.0.1:&lt;port&gt; \
 ARMADA_FIXTURENET_MANIFEST=/tmp/opt2-env/manifest.json \
 ARMADA_FIXTURENET_FROST_SHARES=/tmp/opt2-env/share-1,/tmp/opt2-env/share-2 \
 ARMADA_PROVER_CIRCUITS_DIR=/tmp/opt2-circuits \
@@ -214,7 +72,7 @@ node scripts/e2e-browser-standalone-pos.mjs \
   --rpc http://127.0.0.1:&lt;port&gt; \
   --circuits-dir /tmp/opt2-circuits
 </code></pre>
-<p>Once <strong>Wave 10B</strong> lands and passes live PoS, this page will be updated with the <code>npm run demo</code> one-command launcher instructions and final zero-cheese verification results.</p>
+<p>To launch the interactive local demo once the <code>1x2_owned</code> fixturenet snapshot is built, run <code>npm run demo</code> from <code>armada-client</code> and open the printed <code>http://127.0.0.1:8080</code> URL in Chrome.</p>
 
 <hr/>
 <p class="small">Generated from <code>armada-client-option2-e2e-demo.md</code> by <code>tools/render.sh</code> — do not hand-edit. Internal Google Docs require Laconic/Vulcanize access.</p>

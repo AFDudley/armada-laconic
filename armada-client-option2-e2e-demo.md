@@ -26,19 +26,19 @@ The full browser and two-daemon suite compiles the native Rust `armada-daemon` b
 
 Two additional live Proof-of-Stake suites verify the surrounding boundaries. A 10-test headless Rust daemon suite verifies fail-closed startup when FROST shares do not match `HubCustodianSol`'s on-chain group key, two-daemon challenge recovery, direct FROST Aave wraps and redemptions, and user-first `hub_swap_step` enforcement. A zero-daemon standalone browser suite opens the web frontend from a plain static file server with no Rust daemon running, confirming that Chrome loads the WebAssembly state machine, connects directly to Geth RPC and an EIP-1193 wallet, shields USDC, verifies circuit digests with WebCrypto, generates a `1x1` Groth16 unshield proof in-browser using `snarkjs`, and confirms the unshielded balance on-chain with zero page errors.
 
-Alongside the live-chain tests, an offline release gate verifies that the Lean proofs build cleanly, the Lean-to-Rust emitter and invariant bindings have zero drift, all Rust and TypeScript unit tests pass, the packaged Linux release tarball contains zero Node.js files and boots cleanly under Chrome, and the interactive launcher (`npm run demo`) starts cleanly, serves the Armada-skinned interface and WebAssembly core, and tears down cleanly on exit. All of these checks pass today on our linear feature branches (`armada-client`, `armada-nitro`, and `armada-circuits`); the only remaining release step is integrating those branches onto `main`.
+Alongside the live-chain tests, an offline release gate verifies that the Lean proofs build cleanly, the Lean-to-Rust emitter and invariant bindings have zero drift, all Rust and TypeScript unit tests pass, the packaged Linux release tarball contains zero Node.js files and boots cleanly under Chrome, and the interactive launcher (`npm run demo`) starts cleanly, serves the Armada-skinned interface and WebAssembly core, and tears down cleanly on exit. All of these checks pass on `main` across `AFDudley/armada-client`, `AFDudley/armada-nitro`, `AFDudley/armada-circuits`, and `AFDudley/armada-sdk`.
 
 ## Running the demo and tests locally
 
-The current shielded yield work lives on linear feature branches under `github.com/AFDudley`. Clone `armada-client` and `armada-nitro` as sibling directories so the demo launcher can locate `armada-nitro` automatically (or set `ARMADA_NITRO_DIR` to its path):
+Clone `armada-client` and `armada-nitro` as sibling directories so the demo launcher can locate `armada-nitro` automatically (or set `ARMADA_NITRO_DIR` to its path):
 
 ```bash
-git clone -b feat/w3-client-full-nitro-abi-linear https://github.com/AFDudley/armada-client.git
-git clone -b feat/w3-nitro-charter-cutover-linear https://github.com/AFDudley/armada-nitro.git
+git clone https://github.com/AFDudley/armada-client.git
+git clone https://github.com/AFDudley/armada-nitro.git
 cd armada-client && npm ci
 ```
 
-The companion circuit and SDK branches are `feat/w1-circuits-owned-shapes` on [AFDudley/armada-circuits](https://github.com/AFDudley/armada-circuits) and `feat/w3-sdk-32-shapes-and-shielded-fees` on [AFDudley/armada-sdk](https://github.com/AFDudley/armada-sdk).
+The companion circuit and SDK repositories are [AFDudley/armada-circuits](https://github.com/AFDudley/armada-circuits) and [AFDudley/armada-sdk](https://github.com/AFDudley/armada-sdk).
 
 If this is your first time booting the local Proof-of-Stake Ethereum network from `armada-nitro`, build its warm base snapshot once so subsequent boots take a few minutes instead of compiling everything from scratch:
 

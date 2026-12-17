@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>BLS12-381 Launch Alignment — Shielded Fee Notes and Stack Convergence</title>
+<title>Protocol Shield Fees Must Stay Shielded and Spend via transactOwned</title>
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -21,134 +21,17 @@
   <a href="engineering/README.html">Engineering</a>
 </nav>
 
-<h1 id="bls12-381-launch-alignment-shielded-fee-notes-transactowned-and-stack-convergence">BLS12-381 Launch Alignment: Shielded Fee Notes (<code>transactOwned</code>) and Stack Convergence</h1>
-<p><strong>Status:</strong> Launch alignment issue (<code>K-0</code> / <code>P-1</code> blocker)
-<strong>Date:</strong> 2026-12-17
-<strong>Scope:</strong> BLS12-381 single-chain pool launch (<code>K-0</code>, <code>K-4</code>, <code>K-5</code>, <code>K-7</code>, <code>K-8</code>, <code>K-9</code>, <code>P-1</code>, <code>C-2</code>, <code>C-4</code>, <code>L-4</code>, <code>N-1</code>)</p>
-<hr />
-<h2 id="1-hard-blocker-public-erc-20-fee-collection-k-4-p-1-6-is-a-nonstarter">1. Hard Blocker: Public ERC-20 Fee Collection (<code>K-4</code> / <code>P-1</code> #6) Is a Nonstarter</h2>
-<p>The current launch plan (<code>K-4</code>, <code>P-1</code> item 6) rejects contract-owned fee notes and pays protocol shield fees as <strong>plain unshielded ERC-20 transfers</strong> out of <code>shield()</code> directly into <code>armada-2</code>'s <code>ArmadaTreasuryGov</code> (<code>0x9D6aaD9E29A0b9C19D441ebFbfcA4DE15764d55F</code>).</p>
-<p><strong>Why this is a nonstarter:</strong></p>
-<ol>
-<li><strong>Direct public taint commingling:</strong> Every shield (including from arbitrary or sanctioned addresses) pushes a raw public ERC-20 transfer directly into one public treasury. Anyone paid out of <code>0x9D6a…d55F</code> receives directly traceable, taint-commingled public ERC-20s with no note-level separation or selective-disclosure boundary — contributors cannot accept payment from that treasury.</li>
-<li><strong>Violates the shielded-treasury invariant (Rulings 12–15):</strong> Protocol fees must remain shielded inside the pool as contract-owned notes spent via <code>transactOwned</code> (with selective disclosure / note-level screening), and raw ERC-20 transfers sent to treasury or pool addresses must never mix with fee notes.</li>
-<li><strong><code>ArmadaTreasuryGov</code> cannot call <code>transactOwned</code>:</strong> Inspecting <code>ArmadaTreasuryGov.sol</code> confirms it only exposes <code>distribute</code>, <code>distributeETH</code>, <code>stewardSpend</code>, and <code>transferTo</code> — it has <strong>no arbitrary <code>execute()</code></strong>. Minting owned notes to <code>0x9D6a…d55F</code> would permanently strand them.</li>
-</ol>
-<h3 id="required-fix-works-with-live-armada-2-revenuecounter-and-revenuelock">Required Fix (Works with Live <code>armada-2</code> <code>RevenueCounter</code> and <code>RevenueLock</code>)</h3>
-<ol>
-<li><strong>Mint shield fees as shielded contract-owned notes (<code>PoolSol</code> Ruling 15):</strong>
-   Gross custody stays inside the pool; each shield with <code>fee &gt; 0</code> mints a contract-owned fee note (<code>feeNpk = PoseidonT3(feeOwner, feesBefore)</code>) and atomically increments <code>treasuryFees[token]</code>. Zero unshielded ERC-20 fee transfers leave the pool.</li>
-<li><strong>Set <code>feeOwner</code> to <code>armada-2</code> <code>Timelock</code> (<code>0x4a7313796Dc204281f31F31290E54cb6A46D0DeD</code>) — or a <code>Timelock</code>-owned shielded treasury contract — NOT <code>ArmadaTreasuryGov</code>:</strong>
-   - <code>Timelock</code> can execute arbitrary calls, including <code>pool.transactOwned(...)</code>.
-   - Governance spends specific, screened fee notes via <code>transactOwned</code> (into recipient notes or with selective-disclosure packages), never out of a commingled public ERC-20 balance.
-   - Raw ERC-20 dust sent to <code>Timelock</code> or the pool is quarantined by construction and never mixes with fee notes.</li>
-<li><strong>Preserve <code>armada-2</code> <code>RevenueCounter</code> and <code>RevenueLock</code> compatibility with zero changes to live contracts:</strong>
-   - <code>RevenueCounter.syncStablecoinRevenue()</code> (<code>0xfa65…7A0</code>) only reads <code>IFeeCollector.cumulativeFeesCollected()</code> (a monotonic <code>uint256</code> view). Exposing <code>treasuryFees[usdc]</code> satisfies <code>IFeeCollector</code> without unshielding fees.
-   - <strong>Bug fix for <code>L-4</code>:</strong> Use <code>RevenueCounter.addRevenue()</code>, <strong>not</strong> <code>attestRevenue()</code> — <code>RevenueCounter.sol</code> explicitly warns that <code>attestRevenue</code> uses SET semantics that race with and silently overwrite concurrent <code>syncStablecoinRevenue()</code> accruals during the 23-day proposal window.</li>
-</ol>
-<hr />
-<h2 id="2-keep-governance-plumbing-out-of-the-immutable-pool-core">2. Keep Governance Plumbing Out of the Immutable Pool Core</h2>
-<p>Wire only what is strictly required inside the pool; keep policy and periphery logic outside:</p>
-<ul>
-<li><strong>Drop <code>ShieldPauseController.withdrawOnlyMode()</code> (<code>K-5</code>):</strong> <code>ArmadaWindDown</code> freezes <code>RevenueCounter</code>, unlocks ARM, and sweeps <code>Treasury</code> on its own without calling the pool. The proposed "soft withdraw-only" rule is explicitly bypassable with a 1-wei unshield — it adds an external governance <code>STATICCALL</code> to an immutable pool for zero enforcement.</li>
-<li><strong>Drop the shield-only token blocklist (<code>K-5</code>):</strong> A 23-day governance vote that cannot block USDC and never blocks exits does not belong in the immutable pool core (filter tokens at the interface/relayer layer if desired).</li>
-<li><strong>Keep <code>integratorBps</code> and gasless intents in <code>GaslessShieldWrapper</code> / peripheral router (<code>K-4</code>):</strong> Let the wrapper take the integrator fee before calling <code>pool.shield(...)</code>. This removes <code>integratorBps</code> and 3-way transfer callback/reentrancy surface from the pool core. <em>(Ensure the EIP-712 signed intent covers both <code>integrator</code> address and <code>integratorBps</code>, and rejects <code>integrator == address(0) &amp;&amp; integratorBps &gt; 0</code>.)</em></li>
-<li><strong>Keep SSTORE2 EIP-2537 verifying keys inside the external BLS <code>Groth16Verifier</code> (<code>K-8</code>):</strong> Behind <code>PoolSol</code>'s existing <code>immutable verifier</code> seam, with init validation of <code>code[0] == 0x00</code> and exact <code>ic.length</code> (<code>N+M+3</code> plain / <code>N+M+4</code> owned), and drop the dead dynamic <code>artifactsIPFSHash</code> string from <code>VerifyingKey</code>.</li>
-</ul>
-<hr />
-<h2 id="3-curve-alignment-and-consolidating-parallel-implementations">3. Curve Alignment and Consolidating Parallel Implementations</h2>
-<h3 id="adopt-bls12-381-launch-curve-consolidate-on-one-authoritative-stack">Adopt BLS12-381 Launch Curve; Consolidate on One Authoritative Stack</h3>
-<ul>
-<li><strong>Curve and PQ strategy (aligned with launch plan):</strong> Ship Groth16 over <strong>BLS12-381 + Jubjub</strong> for mainnet launch; keep PQ STARK and <code>leanSPHINCS</code> on the post-launch research track. On our side, this triggers the D1 BLS12-381 seam swap.</li>
-<li><strong>Eliminate duplicate parallel stacks (align on one authoritative core per layer):</strong></li>
-</ul>
-<table>
-<thead>
-<tr>
-<th>Surface</th>
-<th>Authoritative Core</th>
-<th>BLS12-381 Launch Delta</th>
-<th>Superseded / Deleted</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Contracts</strong></td>
-<td>Charter-emitted <code>PoolSol</code> + <code>AdjudicatorSol</code> (+ untouched <code>HubCustodianSol</code>, <code>ConsensusAppSol</code>)</td>
-<td>Swap <code>PoolSol</code> <code>immutable verifier</code> to EIP-2537 BLS + SSTORE2 vkeys and BLS <code>PoseidonT3</code>/<code>T4</code>; expose <code>cumulativeFeesCollected() =&gt; treasuryFees[usdc]</code>; set <code>feeOwner</code> = <code>Timelock</code>; regenerate <code>AdjudicatorSol</code> for BLS (<code>N-1</code>)</td>
-<td>Hand-written <code>armada-poc</code> pool copy; BN254 <code>Groth16Verifier.sol</code></td>
-</tr>
-<tr>
-<td><strong>Native Prover</strong></td>
-<td><code>armada-client/crates/armada-prover</code> (pure-Rust <code>ark-groth16</code> 0.4.x + <code>wasmi</code>, zero Node.js)</td>
-<td>Swap <code>ark_bn254::Bn254</code> → <code>ark_bls12_381::Bls12_381</code> (~5 pts). Immediately supplies the fast native BLS prover for daemon, relayer, and <code>armada-mobile-core</code></td>
-<td>BN254 prover backend</td>
-</tr>
-<tr>
-<td><strong>Watcher / Indexer</strong></td>
-<td><code>rust-watcher</code> (Charter ABI <code>topic0</code> generator, zero drift)</td>
-<td>Regenerate <code>topic0</code> filters from BLS <code>K-0</code> Charter ABI (incl. <code>TransactOwned</code>, <code>PreimageRecorded</code>, <code>Unshield</code>) and serve quick-sync</td>
-<td><code>armada-relayer</code> TS watcher</td>
-</tr>
-<tr>
-<td><strong>Client Core &amp; Web UI</strong></td>
-<td>Lean-proved <code>crates/core-model</code> → <code>armada-wasm</code> + <code>armada-daemon</code> behind <code>armada-interface</code> PR #156 UX</td>
-<td>Promote <code>AFDudley/armada-interface</code> <code>feat/armada-client-integration</code> / <code>feat/w3-interface-clean-and-sync</code> from additive <code>Debug.tsx</code> to primary backend</td>
-<td>Duplicate <code>armada-client/apps/web</code> frontend</td>
-</tr>
-</tbody>
-</table>
-<h3 id="visibility-sync-existing-armada-client-20261211-rc-and-shielded-yield-demo">Visibility Sync: Existing <code>armada-client</code> (<code>20261211-RC</code>) and Shielded Yield Demo</h3>
-<p>The launch docs do not reference <code>armada-client</code>, assume there is "no fast native BLS prover yet," and treat ADR-0017 Nitro yield as future design work. Before freezing <code>K-0</code>, walk through the live demo in <a href="armada-client-option2-e2e-demo.html">Armada Shielded Yield: End-to-End Demo and Verification</a> (<code>20261211-RC</code>, <code>npm run demo</code>):</p>
-<ul>
-<li>Zero-Node Rust <code>armada-daemon</code>, <code>armada-wasm</code>, <code>rust-watcher</code>, <code>crates/armada-prover</code>, and <code>armada-mobile-core</code> already pass live PoS Geth+Lighthouse and headless Chrome CDP E2E.</li>
-<li>Full ADR-0017 Aave v3 shielded yield (<code>USDC</code> ↔ <code>waUSDC</code>, 2-of-3 FROST <code>HubCustodianSol</code>, Lean-proved <code>HubSwap.lean</code>, watchtower, <code>1x2_owned</code> split proof) already runs live on PoS and needs only the BLS seam swap (<code>AdjudicatorSol</code> + <code>crates/armada-prover</code> + <code>rust-watcher</code>) to plug straight onto the mainnet BLS pool.</li>
-<li><code>armada-interface</code> already ran against <code>armada-daemon</code> on <code>feat/armada-client-integration</code> and <code>feat/w3-interface-clean-and-sync</code>.</li>
-</ul>
-<hr />
-<h2 id="4-p0-correctness-and-p-1-interface-decisions-required-before-k-0-01-02">4. P0 Correctness and <code>P-1</code> Interface Decisions Required Before <code>K-0</code> (<code>01-02</code>)</h2>
-<ol>
-<li>
-<p><strong>P0 — Delete <code>duplicateCommitment()</code> revert (<code>P-1</code> N2(b)):</strong>
-   - <code>AdjudicatorSol.transfer()</code> creates deterministic payout notes <code>Poseidon(a.destination, asset, afford)</code> with zero caller randomness. Under <code>duplicateCommitment()</code>, any 1-wei channel payee can shield 1 wei to themselves at zero cost and <strong>permanently freeze the channel forever</strong>, and any second channel paying the same <code>(npk, token, amount)</code> permanently bricks.
-   - <strong>Fix by construction:</strong> Track each channel holding's <code>(treeNumber, leafIndex)</code> directly inside <code>AdjudicatorSol</code> (derived from <code>pool.nextLeafIndex()</code> delta on <code>transact</code>/<code>transactOwned</code>, exact across tree rollovers since <code>unshield == none</code>), compute <code>ownedNullifier = PoseidonT3(address(this), leafIndex)</code> locally, and delete <code>leafPos</code>/<code>leafRecorded</code> storage from the pool (saving 22k–66k gas/output). <em>(If <code>ownedNullifierOf</code> is kept on the pool, it must overwrite with latest on disclosed outputs — never revert, never keep-first.)</em></p>
-</li>
-<li>
-<p><strong>P0 — Enforce <code>&lt; SNARK_SCALAR_FIELD</code> before EIP-2537 <code>G1MSM</code> (<code>K-9</code>) and at all boundaries (<code>K-7</code>, <code>S-1</code>):</strong>
-   - EIP-2537 <code>G1MSM</code> (<code>0x0c</code>) silently reduces scalars mod <code>r</code>. Because BLS12-381 <code>r ≈ 2^254.85</code>, <code>n</code>, <code>n + r</code>, <code>n + 2r</code>, and <code>n + 3r</code> all pass verification for the same proof while using distinct <code>nullifiers[treeNumber][n]</code> keys (3×–4× double-spend). Every Groth16 public input and every <code>npk</code>/Poseidon boundary input must reject <code>&gt;= SNARK_SCALAR_FIELD</code> at launch (do not defer strict field-range checks to post-launch).</p>
-</li>
-<li>
-<p><strong><code>P-1</code> and <code>K-0</code> confirmations:</strong>
-   - <strong>N1 (<code>N+M+3</code>):</strong> Confirm <code>[merkleRoot, boundParamsHash, nullifiers[N], commitments[M], ownerField]</code> with zero <code>signal output</code>s in <code>TransactOwned.circom</code>.
-   - <strong>N3 (Owned ciphertexts):</strong> Reject dummy placeholder padding; require <code>commitmentCiphertext.length == 0</code> on <code>transactOwned</code> and delete the <code>c5a42e7</code> padding workaround.
-   - <strong>Owned shapes:</strong> Cut <strong>32 → 12</strong> (<code>1×1..4</code>, <code>2×1..4</code>, <code>4×1..2</code>, <code>8×1..2</code>). <code>AdjudicatorSol</code> only calls 6 shapes (<code>1×1..4</code>, <code>2×1</code>, <code>2×2</code>); 12 gives full consolidation/fan-out headroom while cutting 20 circuits (~62% of owned ceremony load, ~10M mainnet deploy gas) and eliminating width-16 Poseidon.
-   - <strong>Width-16 Poseidon (<code>C-2</code>/<code>C-4</code>):</strong> Replace <code>IsZero(Poseidon(all public inputs))</code> in <code>TransactOwned</code> with <code>bphSq &lt;== boundParamsHash * boundParamsHash</code> (1 constraint instead of ~1,000).
-   - <strong>Distinct inputs:</strong> Confirm adding to <code>TransactOwned</code>.
-   - <strong><code>K-0</code> locks:</strong> Pin exact BLS <code>PoseidonT3</code> function signature (<code>poseidon(bytes32[2])</code>), fix <code>K-9</code> struct typo (<code>G1Point{uint256[2] x; uint256[2] y}</code>, <code>G2Point{uint256[4] x; uint256[4] y}</code>), and include <code>Unshield</code> in <code>K-7</code>'s disclosure event pin.</p>
-</li>
-<li>
-<p><strong>Schedule fixes (<code>roadmap.md</code>):</strong>
-   - Fix all 10 milestone weekdays (currently off by 1 day from using the 2025/2026 calendar for 2026/2027).
-   - Move <code>C-2</code> (Poseidon MDS checks) ahead of <code>M2</code> (<code>01-06</code>) so parameter regeneration cannot invalidate circuits as <code>M4</code> audit begins (<code>01-12</code>).
-   - Add buffer between <code>M9</code> audit end and <code>M10</code> go/no-go (currently 2 working days for re-review, <code>TN-3</code>, ceremony disclosure check, and <code>S-8</code>).</p>
-</li>
-</ol>
-<hr />
-<h2 id="5-design-check-and-acceptance-criteria">5. Design Check and Acceptance Criteria</h2>
-<ul>
-<li><strong>Illegal states made impossible by construction:</strong>
-  1. <em>Taint-commingled public ERC-20 treasury payouts</em> — prevented structurally by keeping gross shield custody inside the pool, minting shielded contract-owned fee notes to <code>Timelock</code> (<code>transactOwned</code>-only spend), and quarantining raw ERC-20 transfers.
-  2. <em>Zero-cost permanent channel freeze from commitment collisions</em> — prevented structurally by tracking <code>(treeNumber, leafIndex)</code> per channel holding in <code>AdjudicatorSol</code> instead of rejecting duplicate commitments in a global commitment-keyed map.
-  3. <em>Nullifier-malleability double-spends on EIP-2537 <code>G1MSM</code></em> — prevented by strict <code>&lt; SNARK_SCALAR_FIELD</code> checks before <code>G1MSM</code> and at all pool/SDK input boundaries.
-  4. <em>Cross-stack ABI/event/state-machine drift</em> — prevented by generating contracts, <code>rust-watcher</code> <code>topic0</code>s, and <code>core-model</code>/<code>armada-wasm</code> from single formal sources with CI <code>--check</code> gates.</li>
-<li><strong>Deleted in the same cutover:</strong> Plain ERC-20 shield-fee transfers (<code>K-4</code>), <code>ShieldPauseController</code> and token-blocklist hooks in the pool core, <code>duplicateCommitment()</code> revert and pool <code>leafPos</code>/<code>leafRecorded</code> storage, <code>c5a42e7</code> dummy ciphertext padding, 20 unused owned circuit shapes, hand-written duplicate pool contracts, TS relayer watcher, duplicate <code>armada-client/apps/web</code>, and BN254 verifier/prover backends.</li>
-</ul>
-<h3 id="acceptance-criteria">Acceptance Criteria</h3>
-<ul>
-<li>Team confirms shielded contract-owned fee notes (<code>feeOwner</code> = <code>Timelock</code> / <code>Timelock</code>-owned shielded treasury) and drops plain ERC-20 fee transfers from <code>K-4</code>.</li>
-<li><code>K-0</code> locks BLS <code>G1Point</code>/<code>G2Point</code>, <code>PoseidonT3</code> signature, <code>N+M+3</code> owned layout, <code>commitmentCiphertext.length == 0</code> on <code>transactOwned</code>, <code>&lt; SNARK_SCALAR_FIELD</code> boundary checks, 12 owned shapes, and <code>duplicateCommitment()</code> removal.</li>
-<li>Single-stack alignment is agreed across Charter contracts, <code>crates/armada-prover</code> (BLS12-381), <code>rust-watcher</code>, and <code>armada-interface</code> on <code>armada-wasm</code>/<code>armada-daemon</code>, following a live walkthrough of <code>armada-client</code> <code>20261211-RC</code>.</li>
-</ul>
+<h1 id="protocol-shield-fees-must-stay-shielded-and-spend-via-transactowned">Protocol Shield Fees Must Stay Shielded and Spend via <code>transactOwned</code></h1>
+<p>The current BLS12-381 launch plan collects protocol shield fees as plain, unshielded ERC-20 transfers out of <code>shield()</code> directly into <code>armada-2</code>'s public <code>ArmadaTreasuryGov</code> contract (<code>0x9D6aaD9E29A0b9C19D441ebFbfcA4DE15764d55F</code>). That design is a hard nonstarter and must be changed before the pool interface freezes.</p>
+<h2 id="why-public-erc-20-fee-collection-is-a-nonstarter">Why public ERC-20 fee collection is a nonstarter</h2>
+<p>When <code>shield()</code> pushes a raw ERC-20 fee transfer out of the pool on every deposit, protocol revenue from every user—including arbitrary or sanctioned addresses—is commingled directly in one public ERC-20 balance. Any contributor or vendor paid out of <code>ArmadaTreasuryGov</code> then receives directly traceable, taint-commingled public tokens with no note-level separation and no selective-disclosure boundary. Because contributors cannot accept payment from a tainted public fee pool, public ERC-20 fee collection breaks the basic economic loop the treasury exists to fund.</p>
+<p>This is the exact failure mode that led to the shielded-treasury architecture in the first place. Gross shielded value must remain inside the pool, protocol fees must be minted as contract-owned shielded notes rather than transferred out in the clear, and treasury disbursements must occur through <code>transactOwned</code> so specific, screened fee notes can be spent with selective-disclosure proofs. Any raw ERC-20 dust sent directly to the pool or to a governance address remains quarantined and never mixes with protocol fee notes.</p>
+<h2 id="why-armadatreasurygov-cannot-own-the-fee-notesand-what-should">Why <code>ArmadaTreasuryGov</code> cannot own the fee notes—and what should</h2>
+<p>Pointing contract-owned fee notes at <code>ArmadaTreasuryGov</code> (<code>0x9D6a…d55F</code>) does not work because <code>ArmadaTreasuryGov</code> only exposes <code>distribute</code>, <code>distributeETH</code>, <code>stewardSpend</code>, and <code>transferTo</code>. It has no arbitrary call execution path, so it can never invoke <code>pool.transactOwned(...)</code>, and any fee notes minted to its address would be permanently stranded.</p>
+<p>Instead, the pool should mint shielded contract-owned fee notes (<code>feeNpk = PoseidonT3(feeOwner, feesBefore)</code>) with <code>feeOwner</code> set to <code>armada-2</code>'s <code>Timelock</code> (<code>0x4a7313796Dc204281f31F31290E54cb6A46D0DeD</code>), or to a minimal <code>Timelock</code>-owned shielded treasury contract. Because <code>Timelock</code> can execute arbitrary calls approved by governance, it can call <code>pool.transactOwned(...)</code> directly, spending clean, individually identifiable fee notes into shielded recipient notes rather than disbursing from a commingled public ERC-20 balance.</p>
+<h2 id="compatibility-with-live-armada-2-revenue-accounting">Compatibility with live <code>armada-2</code> revenue accounting</h2>
+<p>Keeping shield fees inside the pool as contract-owned notes does not break <code>armada-2</code>'s live <code>RevenueCounter</code> (<code>0xfa65D8b3d239878aaD722F3081bE0B1931Ffd7A0</code>) or <code>RevenueLock</code> (<code>0xd042d43A9e8486E005e86B4DaCdF8c879D0EFF32</code>). <code>RevenueCounter.syncStablecoinRevenue()</code> does not inspect ERC-20 transfers or treasury token balances; it only calls <code>IFeeCollector.cumulativeFeesCollected()</code>, a monotonic <code>uint256</code> view. When <code>shield()</code> mints a contract-owned fee note for USDC, it already increments the pool's cumulative <code>treasuryFees[usdc]</code> counter in the same call. Exposing <code>cumulativeFeesCollected()</code> to return <code>treasuryFees[usdc]</code> wires directly into <code>RevenueCounter</code> with zero unshielded transfers and zero changes to any deployed <code>armada-2</code> contract. If governance later needs to credit USDC fees collected between pool deployment and <code>setFeeCollector</code> execution, it should call <code>RevenueCounter.addRevenue()</code> rather than <code>attestRevenue()</code>, because <code>attestRevenue()</code> uses set semantics that race with and silently overwrite concurrent permissionless <code>syncStablecoinRevenue()</code> accruals during the proposal window.</p>
+<p>The only reason the launch plan favored plain ERC-20 transfers to <code>ArmadaTreasuryGov</code> is that <code>ArmadaWindDown</code> sweeps plain ERC-20 balances from <code>ArmadaTreasuryGov</code> to <code>ArmadaRedemption</code> on wind-down. That legacy sweep convenience cannot justify tainting every protocol fee at collection time and rendering the treasury unusable for paying contributors. Under shielded fee notes, governance controls all fee notes through <code>Timelock</code> and <code>transactOwned</code> throughout the pool's lifetime, and any wind-down settlement moves notes explicitly through <code>transactOwned</code> rather than breaking the pool's custody and privacy boundary on day one.</p>
 
 <hr/>
 <p class="small">Generated from <code>bls12-381-launch-alignment.md</code> by <code>tools/render.sh</code> — do not hand-edit. Internal Google Docs require Laconic/Vulcanize access.</p>

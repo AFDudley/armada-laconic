@@ -27,7 +27,7 @@ PAGES=(
   "armada-metalex-plan.md|armada-metalex-plan.html|armada-metalex: plan — Armada × MetaLeX"
   "armada-metalex-fixturenet-demo.md|armada-metalex-fixturenet-demo.html|armada-metalex: fixturenet E2E demo — Armada × MetaLeX"
   "armada-client-option2-e2e-demo.md|armada-client-option2-e2e-demo.html|Armada Shielded Yield: End-to-End Demo and Verification"
-  "bls12-381-launch-alignment.md|bls12-381-launch-alignment.html|BLS12-381 Launch Alignment — Shielded Fee Notes and Stack Convergence"
+  "bls12-381-launch-alignment.md|bls12-381-launch-alignment.html|Protocol Shield Fees Must Stay Shielded and Spend via transactOwned"
   "governance-audit-comparison.md|governance-audit-comparison.html|Governance audits compared — Armada × Laconic"
 )
 
